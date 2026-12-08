@@ -1,263 +1,920 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" data-theme="amoled">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark light">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>OpenZaz</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="assets/openzaz.svg">
   <link rel="apple-touch-icon" href="assets/openzaz-192.png">
-  <script>(()=>{try{const t=localStorage.getItem('openzaz.theme')||'dark';document.documentElement.dataset.theme=t==='light'?'light':'dark';}catch{}})();</script>
-  <link rel="stylesheet" href="style.css?v=9">
-  <script src="app.js?v=9" defer></script>
+  <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
+  <link rel="stylesheet" href="amoled.css?v=10">
+  <script src="catalogs.js?v=10" defer></script>
+  <script src="ascii_scenes.js?v=10" defer></script>
+  <script src="chat.js?v=10" defer></script>
+  <script src="app.js?v=10" defer></script>
 </head>
 <body>
-  <div class="app">
+  <canvas id="bg-ascii-canvas" aria-hidden="true"></canvas>
+
+  <div class="shell">
     <header class="topbar">
-      <div class="top-left">
-        <button type="button" class="icon-btn" id="btn-sessions" aria-label="Conversas" title="Conversas">
-          <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h14"/></svg>
-        </button>
-        <div class="brand">
-          <span class="dot" id="conn-dot" data-state="warn"></span>
-          Open<span>Zaz</span>
+      <div class="brand">
+        <img class="brand-icon" src="assets/openzaz.svg" alt="OpenZaz">
+        <div class="brand-meta">
+          <div class="brand-line">
+            <strong>Open<span>Zaz</span></strong>
+            <span class="by-tag">by Zaz</span>
+          </div>
+          <small id="top-sub">Termux</small>
         </div>
       </div>
-
       <div class="top-right">
-        <button type="button" class="icon-btn" id="btn-new-chat" aria-label="Nova conversa" title="Nova conversa">
-          <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-        </button>
-        <button type="button" class="icon-btn" id="btn-guide" aria-label="Como usar" title="Como usar">
+        <span class="pulse-pill" id="top-status-pill" data-state="warn">
+          <i></i><span id="top-status-text">Sync</span>
+        </span>
+        <button type="button" class="ico-btn" id="btn-open-guide" aria-label="Como usar" title="Como usar">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.6-2.3 2-2.3 3.2m0 3.2h.01"/></svg>
         </button>
-        <button type="button" class="icon-btn" id="btn-tools" aria-label="Controle e ADB" title="Controle e ADB">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        <button type="button" class="ico-btn" id="btn-theme-cycle" aria-label="Tema" title="Tema">
+          <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>
+        </button>
+        <button type="button" class="ico-btn" id="btn-global-refresh" aria-label="Atualizar" title="Atualizar">
+          <svg viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 8M20 4v4h-4"/></svg>
         </button>
       </div>
     </header>
 
-    <!-- VIEW 1: SIMPLE MOBILE CHAT -->
-    <main class="view active" id="view-chat">
-      <div class="chat-bar">
-        <select id="sel-model" class="pill-sel model" aria-label="Modelo">
-          <option value="">Carregando modelos…</option>
-        </select>
-        <select id="sel-think" class="pill-sel think" aria-label="Pensamento">
-          <option value="">Default</option>
-        </select>
-        <select id="sel-agent" class="pill-sel" aria-label="Modo">
-          <option value="build">Build</option>
-          <option value="plan">Plan</option>
-        </select>
-      </div>
+    <main class="viewport" id="viewport">
 
-      <div class="feed" id="feed" aria-live="polite"></div>
+      <!-- ================================================================
+           TAB 1: HOME (ORIGINAL AMOLED + ULTRA-T)
+           ================================================================ -->
+      <section class="page active" data-page="home">
 
-      <div class="composer-wrap">
-        <div class="composer">
-          <div class="attach-row" id="attach-row" hidden></div>
-          <input type="file" id="img-input" accept="image/*" multiple hidden>
-          <div class="input-row">
-            <button type="button" class="round-btn" id="btn-img" aria-label="Enviar imagem" title="Enviar imagem">
+        <!-- SIMPLE HOME STATUS CARD -->
+        <article class="panel home-hero">
+          <div class="row-between">
+            <div class="min0">
+              <h1 id="home-greeting">OpenZaz</h1>
+              <p class="muted mono" id="home-health-sub">Carregando módulos Termux…</p>
+            </div>
+            <span class="tag ok" id="home-ver">v1.0.0</span>
+          </div>
+          <div class="hero-controls">
+            <div class="seg" id="mode-switch">
+              <button type="button" data-complexity="simple" aria-pressed="true">Simples</button>
+              <button type="button" data-complexity="improved" aria-pressed="false">Completo</button>
+              <button type="button" data-complexity="complex" aria-pressed="false">Complexo</button>
+            </div>
+            <button type="button" class="chip" data-subview="adb">ADB (Opcional)</button>
+          </div>
+        </article>
+
+        <!-- PRIMARY OPENCODE CHAT LAUNCHER -->
+        <button type="button" class="launch-bar" id="qt-opencode">
+          <div class="launch-left">
+            <span class="launch-orb">
+              <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>
+            </span>
+            <div>
+              <strong id="qt-oc-title">Abrir Chat OpenCode</strong>
+              <small id="qt-oc-sub">Interface OpenZaz · streaming e envio de imagem</small>
+            </div>
+          </div>
+          <span class="state-chip" id="qt-oc-badge">ABRIR</span>
+        </button>
+
+        <!-- QUICK ACCESS TO RECENT OPENCODE SESSIONS -->
+        <article class="panel" id="home-sessions-card">
+          <div class="row-between">
+            <div>
+              <span class="kicker">OPENCODE · SESSÕES</span>
+              <h2>Acesso Rápido</h2>
+            </div>
+            <button type="button" class="chip neon" id="btn-home-new-chat">+ Nova</button>
+          </div>
+          <div class="home-sessions" id="home-sessions-list">
+            <small class="muted mono">Conectando sessões OpenCode…</small>
+          </div>
+        </article>
+
+        <!-- UNIFIED SYSTEM HUD (TÚNEL · IPV6 · GATEWAY · INFINITE TERMUX) -->
+        <article class="panel">
+          <div class="row-between">
+            <div class="min0">
+              <span class="kicker">INFINITE TERMUX · REDE &amp; GATEWAY</span>
+              <h2 class="mono ip-display" id="home-lane-ip">—</h2>
+            </div>
+            <button type="button" class="chip" id="btn-copy-lane">Copiar</button>
+          </div>
+
+          <div class="meta-line">
+            <span class="mono muted" id="home-prefix">—</span>
+            <span class="tag" id="home-lane-lat">Standby</span>
+          </div>
+
+          <div class="bar-block">
+            <div class="bar-labels">
+              <span id="home-pool-text">Livres: — / 256</span>
+              <span class="mono" id="home-lane-idx">#—</span>
+            </div>
+            <div class="track"><div class="fill" id="home-pool-fill" style="width:0%"></div></div>
+          </div>
+
+          <div class="hud-divider"></div>
+
+          <div class="tactical-row">
+            <button type="button" class="tac-btn" id="qt-tunnel">
+              <span class="tac-head">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg>
+                <b id="qt-tun-badge">OFF</b>
+              </span>
+              <strong>Túnel</strong>
+              <small id="qt-tun-sub">Route64</small>
+            </button>
+
+            <button type="button" class="tac-btn" id="qt-hop">
+              <span class="tac-head">
+                <svg viewBox="0 0 24 24"><path d="M3 7h4c4 0 6 10 10 10h4m-3-3 3 3-3 3M3 17h4c2 0 3.5-2 4.5-4m2.5-3c1-2 2.5-3 4-3h3m-3-3 3 3-3 3"/></svg>
+                <b id="qt-hop-badge">0</b>
+              </span>
+              <strong>Hop IPv6</strong>
+              <small id="qt-hop-sub">Nova lane</small>
+            </button>
+
+            <button type="button" class="tac-btn" id="qt-gateway">
+              <span class="tac-head">
+                <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>
+                <b id="qt-gw-badge">OFF</b>
+              </span>
+              <strong>Gateway</strong>
+              <small id="qt-gw-sub">:4199</small>
+            </button>
+          </div>
+
+          <div class="chips">
+            <button type="button" class="chip neon" id="btn-home-test5">Testar 5 Lanes</button>
+            <button type="button" class="chip" id="btn-home-wakelock">Wake-Lock: OFF</button>
+            <button type="button" class="chip" data-jump="tunnel">256 Lanes →</button>
+          </div>
+        </article>
+
+        <!-- OLED TOKEN MATRIX & 12-WEEK CIRCUIT HEATMAP -->
+        <article class="panel">
+          <div class="row-between">
+            <div>
+              <span class="kicker">OPENCODE · TELEMETRIA REAL</span>
+              <h2 class="big-num" id="usg-total-hero">— <small>tokens</small></h2>
+            </div>
+            <span class="tag ok" id="usg-streak-pill">0d streak</span>
+          </div>
+
+          <div class="kpi-strip">
+            <div class="kpi"><b id="usg-today">—</b><span>Hoje</span></div>
+            <div class="kpi"><b id="usg-tps">—</b><span>tok/s</span></div>
+            <div class="kpi"><b id="usg-cache">—</b><span>Cache</span></div>
+            <div class="kpi"><b id="usg-sessions">—</b><span>Sessões</span></div>
+          </div>
+
+          <div class="heat-block">
+            <div class="meta-line">
+              <span class="muted">Heatmap (12 semanas)</span>
+              <small class="muted" id="usg-books">—</small>
+            </div>
+            <div class="heat-grid" id="usg-heatmap"></div>
+          </div>
+
+          <div class="models-stack" id="usg-models"></div>
+        </article>
+
+        <!-- ACTIVE AGENT BAR -->
+        <article class="panel">
+          <div class="row-between">
+            <div class="min0">
+              <span class="kicker">AGENTS.MD ATIVO</span>
+              <h2 id="home-agent-title" class="truncate">—</h2>
+            </div>
+            <span class="tag" id="home-agent-sync">—</span>
+          </div>
+          <div class="chips">
+            <button type="button" class="chip neon" data-jump="agents">Presets (64)</button>
+            <button type="button" class="chip" id="btn-home-view-agent">Editar AGENTS.md</button>
+            <button type="button" class="chip" data-subview="backups">Backups</button>
+          </div>
+        </article>
+
+        <!-- LIVE TERMINAL FEED -->
+        <article class="panel">
+          <div class="row-between">
+            <h2>Terminal &amp; Logs</h2>
+            <button type="button" class="chip" id="btn-copy-console">Copiar</button>
+          </div>
+          <div class="pills" id="home-log-tabs">
+            <button type="button" data-log="events" aria-pressed="true">Eventos</button>
+            <button type="button" data-log="route" aria-pressed="false">route.log</button>
+            <button type="button" data-log="tunnel" aria-pressed="false">tunnel.log</button>
+            <button type="button" data-log="gateway" aria-pressed="false">gateway</button>
+            <button type="button" data-log="opencode" aria-pressed="false">opencode</button>
+          </div>
+          <div class="terminal mono" id="home-console-box">Carregando…</div>
+        </article>
+      </section>
+
+      <!-- ================================================================
+           TAB 2: CHAT NATIVO OPENZAZ (BASE CHATGPT MOBILE · IDENTIDADE ULTRA-T)
+           ================================================================ -->
+      <section class="page" data-page="chat">
+        <div class="chat-topbar">
+          <button type="button" class="chat-icon-btn" id="btn-chat-sessions" aria-label="Conversas" title="Conversas">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h14"/></svg>
+          </button>
+
+          <div class="chat-center-pills">
+            <select id="chat-model-sel" class="chat-model-pill" aria-label="Modelo OpenCode">
+              <option value="">Modelo…</option>
+            </select>
+            <select id="chat-think-sel" class="chat-think-pill" aria-label="Nível de pensamento">
+              <option value="">Default</option>
+            </select>
+            <select id="chat-agent-sel" class="chat-agent-pill" aria-label="Agent OpenCode">
+              <option value="build">Build</option>
+              <option value="plan">Plan</option>
+            </select>
+          </div>
+
+          <button type="button" class="chat-icon-btn" id="btn-chat-new" aria-label="Nova conversa" title="Nova conversa">
+            <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+        </div>
+
+        <div class="chat-substrip">
+          <span id="chat-sess-title">Nova conversa</span>
+          <span class="tag warn" id="chat-conn-tag">SYNC</span>
+        </div>
+
+        <div class="chat-feed" id="chat-feed" aria-live="polite"></div>
+
+        <div class="chat-composer">
+          <div class="chat-attach-strip" id="chat-attach-strip" hidden></div>
+          <input type="file" id="chat-img-input" accept="image/*" multiple hidden>
+          <div class="chat-input-row">
+            <button type="button" class="chat-img-btn" id="btn-chat-img" aria-label="Anexar imagem" title="Anexar imagem">
               <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             </button>
             <textarea id="chat-input" class="chat-ta" rows="1" placeholder="Mensagem para o OpenCode…"></textarea>
-            <button type="button" class="round-btn send" id="btn-send" aria-label="Enviar">
+            <button type="button" class="chat-send-btn" id="btn-chat-send" aria-label="Enviar">
               <svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
             </button>
-            <button type="button" class="round-btn stop" id="btn-stop" aria-label="Parar" hidden>
-              <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></svg>
+            <button type="button" class="chat-send-btn stop" id="btn-chat-stop" aria-label="Parar" hidden>
+              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
         </div>
-      </div>
-    </main>
+      </section>
 
-    <!-- VIEW 2: CONTROLE & ADB (OPCIONAL) -->
-    <section class="view" id="view-tools">
-      <div class="scroll-body">
-        <div class="row">
-          <h2 style="margin:0;font-size:18px">Controle &amp; Ajustes</h2>
-          <button type="button" class="btn sm" id="btn-back-chat">← Voltar ao Chat</button>
+      <!-- ================================================================
+           TAB 2: TÚNEL & OPENCODE
+           ================================================================ -->
+      <section class="page" data-page="tunnel">
+        <div class="section-head">
+          <h1>Túnel</h1>
+          <p>Infinite Termux · OpenCode</p>
         </div>
 
-        <!-- OPTIONAL WIRELESS ADB PAIR -->
-        <article class="card">
-          <div class="row">
-            <div>
-              <h2>Controle do Celular (ADB)</h2>
-              <p class="muted">Opcional — ative só se quiser mexer no celular inteiro via Termux/OpenCode.</p>
+        <article class="panel">
+          <div class="row-between">
+            <h2>Rota de Saída</h2>
+            <span class="tag ok" id="tun-mode-badge">Infinite IPv6</span>
+          </div>
+          <div class="pills" id="egress-mode-tabs">
+            <button type="button" data-egress="infinite" aria-pressed="true">Infinite IPv6</button>
+            <button type="button" data-egress="pool" aria-pressed="false">Proxy Grátis</button>
+            <button type="button" data-egress="custom" aria-pressed="false">Proxy Próprio</button>
+            <button type="button" data-egress="direct" aria-pressed="false">Direto</button>
+          </div>
+          <div id="egress-custom-box" hidden style="margin-top:10px">
+            <div class="row-gap">
+              <select id="sel-custom-type" class="field" style="max-width:110px">
+                <option value="http">HTTP</option>
+                <option value="socks5">SOCKS5</option>
+              </select>
+              <input id="inp-custom-proxy" class="field" placeholder="127.0.0.1:10808">
             </div>
-            <label class="switch">
-              <input type="checkbox" id="chk-adb-enable">
-              <span class="slider"></span>
-            </label>
+            <button type="button" class="btn neon full" id="btn-save-custom-proxy" style="margin-top:8px">Salvar Proxy</button>
+          </div>
+          <div class="grid2" style="margin-top:12px">
+            <button type="button" class="btn neon" id="btn-tun-toggle">Iniciar Túnel</button>
+            <button type="button" class="btn" id="btn-tun-probe">Testar IP</button>
+            <button type="button" class="btn" id="btn-tun-hop">Trocar Lane</button>
+            <button type="button" class="btn" id="btn-tun-reset">Resetar Usadas</button>
+          </div>
+          <div class="kv-grid" id="tun-info-kv"></div>
+        </article>
+
+        <article class="panel">
+          <div class="row-between">
+            <div>
+              <span class="kicker">SEM CONTA · TESTADO NO OPENCODE.AI</span>
+              <h2>Proxy Pool Grátis</h2>
+            </div>
+            <span class="tag" id="px-count-tag">0</span>
+          </div>
+          <div class="grid2" style="margin-top:10px">
+            <button type="button" class="btn neon" id="btn-px-harvest">Buscar Proxies</button>
+            <button type="button" class="btn" id="btn-px-harvest-br">Só Brasil</button>
+            <button type="button" class="btn" id="btn-px-rotate">Próximo Proxy</button>
+            <button type="button" class="btn bad" id="btn-px-stop">Parar / Limpar</button>
+          </div>
+          <div id="px-progress" hidden style="margin-top:10px">
+            <div class="track"><div class="fill" id="px-fill"></div></div>
+            <small id="px-job-msg" class="muted"></small>
+          </div>
+          <div class="lanes-scroll" id="px-list" style="max-height:240px"></div>
+        </article>
+
+        <article class="panel">
+          <div class="row-between">
+            <h2>OpenCode Termux</h2>
+            <span class="tag" id="oc-web-tag">Parado</span>
+          </div>
+          <select id="sel-oc-profile" class="field" style="margin-top:10px">
+            <option value="infinite">Perfil: Infinite Termux (isolado)</option>
+            <option value="standard">Perfil: OpenCode Padrão (~/.config)</option>
+          </select>
+          <div class="grid2" style="margin-top:10px">
+            <button type="button" class="btn neon" id="btn-oc-start">Abrir Chat</button>
+            <button type="button" class="btn bad" id="btn-oc-stop">Parar Serviço</button>
+            <button type="button" class="btn" id="btn-oc-copy-inf">Copiar CLI</button>
+            <button type="button" class="btn" id="btn-oc-models">Ver Modelos</button>
+          </div>
+          <div class="terminal mono" id="oc-models-box" hidden style="margin-top:10px"></div>
+        </article>
+
+        <article class="panel">
+          <div class="row-between">
+            <h2>Gateway :4199</h2>
+            <span class="tag" id="gw-card-tag">OFF</span>
+          </div>
+          <div class="grid2" style="margin-top:10px">
+            <button type="button" class="btn neon" id="btn-gw-toggle">Iniciar Gateway</button>
+            <button type="button" class="btn" id="btn-gw-test">Testar Upstream</button>
+          </div>
+          <div class="kv-grid" id="gw-info-kv"></div>
+        </article>
+
+        <article class="panel">
+          <div class="row-between">
+            <h2>Testes &amp; Doctor</h2>
+            <div class="row-gap">
+              <button type="button" class="chip neon" id="btn-test-lanes-5">Testar 5</button>
+              <button type="button" class="chip" id="btn-run-doctor">Doctor</button>
+            </div>
+          </div>
+          <div id="lane-test-progress" hidden style="margin-top:10px">
+            <div class="track"><div class="fill" id="lane-test-fill"></div></div>
+            <small id="lane-test-label" class="muted"></small>
+          </div>
+          <div id="lane-test-results" class="mini-stack" style="margin-top:8px"></div>
+          <div id="doctor-results" class="mini-stack" style="margin-top:8px"></div>
+        </article>
+
+        <article class="panel">
+          <div class="row-between">
+            <h2>Pool 256 Lanes</h2>
+            <span class="tag" id="lanes-count-tag">256</span>
+          </div>
+          <input type="search" id="lanes-search" class="field" placeholder="Buscar lane (ex: ca07, #12)…" style="margin-top:8px">
+          <div class="pills" id="lanes-filter-tabs" style="margin-top:8px">
+            <button type="button" data-lf="all" aria-pressed="true">Todas</button>
+            <button type="button" data-lf="free" aria-pressed="false">Livres</button>
+            <button type="button" data-lf="spent" aria-pressed="false">Usadas</button>
+          </div>
+          <div class="lanes-scroll" id="lanes-list"></div>
+        </article>
+      </section>
+
+      <!-- ================================================================
+           TAB 3: MARKETPLACE
+           ================================================================ -->
+      <section class="page" data-page="market">
+        <div class="section-head">
+          <h1>Marketplace</h1>
+          <p id="mk-summary">Skills offline, servidores MCP e repositórios.</p>
+        </div>
+
+        <div class="sticky-bar">
+          <input type="search" id="mk-search" class="field" placeholder="Buscar skill, MCP ou repo…">
+          <div class="pills" id="mk-kind-tabs">
+            <button type="button" data-mk="all" aria-pressed="true">Todos</button>
+            <button type="button" data-mk="skill" aria-pressed="false">Skills</button>
+            <button type="button" data-mk="mcp" aria-pressed="false">MCPs</button>
+            <button type="button" data-mk="repo" aria-pressed="false">Repos</button>
+            <button type="button" data-mk="installed" aria-pressed="false">Instaladas</button>
+          </div>
+        </div>
+
+        <article class="panel" id="mk-job-card" hidden>
+          <div class="row-between">
+            <strong id="mk-job-title">Instalando…</strong>
+            <button type="button" class="chip bad" id="mk-job-cancel">Cancelar</button>
+          </div>
+          <div class="track" style="margin-top:8px"><div class="fill" id="mk-job-fill"></div></div>
+          <small id="mk-job-sub" class="muted"></small>
+        </article>
+
+        <div class="stack" id="mk-list"></div>
+        <button type="button" class="btn full" id="mk-load-more" hidden style="margin-top:8px">Carregar mais</button>
+
+        <div class="cart-float" id="mk-cart-bar" hidden>
+          <span id="mk-cart-count">0 selecionados</span>
+          <div class="row-gap">
+            <button type="button" class="chip" id="mk-cart-clear">Limpar</button>
+            <button type="button" class="btn neon sm" id="mk-cart-install">Instalar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           TAB 4: AGENTS
+           ================================================================ -->
+      <section class="page" data-page="agents">
+        <div class="row-between">
+          <div class="section-head">
+            <h1>Agents</h1>
+            <p>64 presets + custom com sync e backup.</p>
+          </div>
+          <button type="button" class="btn neon sm" id="btn-new-preset">+ Criar</button>
+        </div>
+
+        <article class="panel">
+          <div class="row-between">
+            <div class="min0">
+              <span class="kicker">DESTINO AGENTS.MD</span>
+              <h2 id="ag-active-name" class="truncate">—</h2>
+            </div>
+            <span class="tag ok" id="ag-sync-pill">—</span>
+          </div>
+          <div class="pills" id="ag-target-tabs" style="margin-top:10px">
+            <button type="button" data-target="both" aria-pressed="true">Ambos</button>
+            <button type="button" data-target="infinite" aria-pressed="false">Infinite</button>
+            <button type="button" data-target="opencode" aria-pressed="false">OpenCode</button>
+            <button type="button" data-target="project" aria-pressed="false">Projeto</button>
+          </div>
+          <div id="ag-project-wrap" hidden style="margin-top:8px">
+            <input id="ag-project-path" class="field" placeholder="~/work/meu-projeto">
+          </div>
+          <div class="chips">
+            <button type="button" class="chip" id="btn-ag-view-inf">Ver Infinite</button>
+            <button type="button" class="chip" id="btn-ag-view-oc">Ver OpenCode</button>
+          </div>
+        </article>
+
+        <input type="search" id="ag-search" class="field" placeholder="Buscar preset…">
+        <div class="stack" id="ag-list"></div>
+      </section>
+
+      <!-- ================================================================
+           TAB 5: MAIS / HUB
+           ================================================================ -->
+      <section class="page" data-page="more">
+        <div id="more-hub-root">
+          <div class="section-head">
+            <h1>Mais</h1>
           </div>
 
-          <div id="adb-panel" hidden style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
-            <div class="row">
-              <span class="muted">Status do ADB</span>
-              <span class="badge" id="adb-badge">Verificando…</span>
+          <article class="panel overclock-card">
+            <div class="row-between">
+              <div>
+                <span class="kicker">OVERCLOCK · ULTRA-T</span>
+                <h2 id="evil-banner-title">Desbloquear extras</h2>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chk-evil-toggle">
+                <span class="slider"></span>
+              </label>
             </div>
+          </article>
 
-            <div id="adb-install-box" hidden>
-              <p class="muted" style="margin-bottom:8px">O pacote <code class="mono">android-tools</code> não está instalado ainda.</p>
-              <button type="button" class="btn primary full" id="btn-adb-install">Instalar ADB (android-tools)</button>
-            </div>
+          <div class="hub-grid">
+            <button type="button" class="hub-card" data-jump="agents">
+              <span class="hub-tag">64</span><strong>Agents</strong><small>Presets AGENTS.md</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="adb">
+              <span class="hub-tag">OPCIONAL</span><strong>ADB Pair</strong><small>Controlar celular</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="scanner" data-evil-item="1">
+              <span class="hub-tag">OFFLINE</span><strong>Scanner</strong><small>Verificar arquivos</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="prompts" data-evil-item="1">
+              <span class="hub-tag">LAB</span><strong>Prompts</strong><small>Gerador</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="sources" data-evil-item="1">
+              <span class="hub-tag">19</span><strong>Sources</strong><small>Bases</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="offsets" data-evil-item="1">
+              <span class="hub-tag">14</span><strong>Offsets</strong><small>Jogos e dump</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="imgui" data-evil-item="1">
+              <span class="hub-tag">34</span><strong>ImGui</strong><small>Menus</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="sites" data-evil-item="1">
+              <span class="hub-tag">9</span><strong>Sites</strong><small>Links</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="ascii">
+              <span class="hub-tag">53</span><strong>ASCII</strong><small>Fundos</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="backups">
+              <span class="hub-tag">LOG</span><strong>Backups</strong><small>Restaurar</small>
+            </button>
+            <button type="button" class="hub-card span2" data-open-sub="settings">
+              <span class="hub-tag">ZAZ</span><strong>Config</strong><small>Ajustes</small>
+            </button>
+          </div>
+        </div>
 
-            <div id="adb-controls" hidden style="display:flex;flex-direction:column;gap:10px">
-              <details class="fold">
-                <summary><span>Como fazer o ADB Pair no mesmo celular</span><span>▼</span></summary>
-                <div style="padding:10px">
-                  <ol class="steps-list">
-                    <li>Ative <strong>Opções do desenvolvedor</strong> (Configurações → Sobre o telefone → toque 7x em <strong>Número da versão</strong>).</li>
-                    <li>Com o <strong>Wi-Fi ligado</strong>, entre em <strong>Opções do desenvolvedor → Depuração por Wi-Fi</strong> e ative.</li>
-                    <li>Coloque <strong>Configurações e o navegador em Tela Dividida</strong> (se sair da tela, o código fecha).</li>
-                    <li>Toque em <strong>Parear dispositivo com código</strong>, digite abaixo a <strong>porta</strong> e o <strong>código de 6 dígitos</strong> e clique em <strong>Parear</strong>.</li>
-                    <li>Depois, pegue a <strong>porta principal</strong> na tela de Depuração por Wi-Fi e clique em <strong>Conectar</strong>.</li>
-                  </ol>
+        <div id="more-subview" hidden>
+          <div class="sub-bar">
+            <button type="button" class="chip" id="btn-sub-back">← Voltar</button>
+            <strong id="subview-title">Módulo</strong>
+          </div>
+
+          <div class="subpanel" data-sub="adb" hidden>
+            <article class="panel">
+              <div class="row-between">
+                <div>
+                  <h2>Controle do Celular (ADB)</h2>
+                  <p class="muted">Opcional — ative só se quiser mexer no celular inteiro via ADB.</p>
                 </div>
-              </details>
-
-              <div style="display:flex;flex-direction:column;gap:7px">
-                <span class="muted"><strong>1. Parear (adb pair)</strong> — porta ou IP:porta + código de 6 dígitos</span>
-                <div class="grid2">
-                  <input id="inp-adb-pair-addr" class="field" placeholder="37123 ou 127.0.0.1:37123" inputmode="url">
-                  <input id="inp-adb-pair-code" class="field" placeholder="Código 6 dígitos" inputmode="numeric" maxlength="6">
-                </div>
-                <button type="button" class="btn primary full" id="btn-adb-pair">Parear celular</button>
+                <label class="switch">
+                  <input type="checkbox" id="chk-adb-enable">
+                  <span class="slider"></span>
+                </label>
               </div>
 
-              <div style="display:flex;flex-direction:column;gap:7px">
-                <span class="muted"><strong>2. Conectar (adb connect)</strong> — porta principal da Depuração por Wi-Fi</span>
-                <div class="row">
-                  <input id="inp-adb-conn-addr" class="field" placeholder="41234 ou 127.0.0.1:41234" inputmode="url">
-                  <button type="button" class="btn primary" id="btn-adb-connect" style="flex:0 0 auto">Conectar</button>
+              <div id="adb-panel" hidden style="margin-top:12px">
+                <div class="row-between" style="margin-bottom:10px">
+                  <span class="muted">Status do ADB</span>
+                  <span class="tag" id="adb-badge">Verificando…</span>
+                </div>
+
+                <div id="adb-install-box" hidden style="margin-bottom:10px">
+                  <p class="muted" style="margin-bottom:8px">O pacote <code class="mono">android-tools</code> não está instalado.</p>
+                  <button type="button" class="btn neon full" id="btn-adb-install">Instalar ADB (android-tools)</button>
+                </div>
+
+                <div id="adb-controls" hidden>
+                  <details class="chat-details" style="margin-bottom:10px">
+                    <summary><span>Como fazer ADB Pair no mesmo celular</span><span>▼</span></summary>
+                    <div style="padding:10px">
+                      <ol class="steps-list">
+                        <li>Ative <strong>Opções do desenvolvedor</strong> (Configurações → Sobre o telefone → toque 7x em <strong>Número da versão</strong>).</li>
+                        <li>Com o <strong>Wi-Fi ligado</strong>, abra <strong>Depuração por Wi-Fi</strong> e ative.</li>
+                        <li>Coloque <strong>Configurações e o navegador em Tela Dividida</strong>.</li>
+                        <li>Toque em <strong>Parear dispositivo com código</strong>, preencha porta + código de 6 dígitos abaixo e toque em <strong>Parear</strong>.</li>
+                        <li>Depois coloque a <strong>porta principal</strong> da Depuração por Wi-Fi e toque em <strong>Conectar</strong>.</li>
+                      </ol>
+                    </div>
+                  </details>
+
+                  <label class="lbl">1. Parear (adb pair) — porta ou IP:porta + código de 6 dígitos</label>
+                  <div class="grid2" style="margin-bottom:8px">
+                    <input id="inp-adb-pair-addr" class="field mono" placeholder="37123 ou 127.0.0.1:37123" inputmode="url">
+                    <input id="inp-adb-pair-code" class="field mono" placeholder="Código 6 dígitos" inputmode="numeric" maxlength="6">
+                  </div>
+                  <button type="button" class="btn neon full" id="btn-adb-pair" style="margin-bottom:12px">Parear celular</button>
+
+                  <label class="lbl">2. Conectar (adb connect) — porta principal</label>
+                  <div class="row-gap" style="margin-bottom:10px">
+                    <input id="inp-adb-conn-addr" class="field mono" placeholder="41234 ou 127.0.0.1:41234" inputmode="url">
+                    <button type="button" class="btn neon sm" id="btn-adb-connect">Conectar</button>
+                  </div>
+
+                  <div id="adb-devices-box" hidden>
+                    <label class="lbl">Aparelho conectado</label>
+                    <pre class="terminal mono" id="adb-devices-out" style="margin-top:0"></pre>
+                    <div class="chips">
+                      <button type="button" class="chip neon" id="btn-adb-info">Info do celular</button>
+                      <button type="button" class="chip" id="btn-adb-phantom">Evitar fechar Termux</button>
+                      <button type="button" class="chip bad" id="btn-adb-disconnect">Desconectar</button>
+                    </div>
+                    <pre class="terminal mono" id="adb-action-out" hidden></pre>
+                  </div>
                 </div>
               </div>
+            </article>
+          </div>
 
-              <div id="adb-devices-box" hidden style="display:flex;flex-direction:column;gap:8px">
-                <span class="muted"><strong>Aparelho conectado:</strong></span>
-                <pre class="out-box" id="adb-devices-out"></pre>
-                <div class="row-wrap">
-                  <button type="button" class="btn sm" id="btn-adb-info">Info do celular</button>
-                  <button type="button" class="btn sm" id="btn-adb-phantom">Evitar Android fechar Termux</button>
-                  <button type="button" class="btn sm danger" id="btn-adb-disconnect">Desconectar</button>
-                </div>
-                <pre class="out-box" id="adb-action-out" hidden></pre>
+          <div class="subpanel" data-sub="scanner" hidden>
+            <article class="panel">
+              <h2>Scanner Estático Offline</h2>
+              <div class="chips" id="scan-quick-chips"></div>
+              <div class="row-gap" style="margin-top:8px">
+                <input id="scan-path-input" class="field" placeholder="~/downloads">
+                <button type="button" class="btn neon sm" id="btn-scan-run">Analisar</button>
               </div>
-            </div>
+            </article>
+            <article class="panel" id="scan-result-card" hidden>
+              <div class="row-between">
+                <div>
+                  <span class="kicker" id="scan-res-kind">RESULTADO</span>
+                  <h2 id="scan-res-title">—</h2>
+                </div>
+                <span class="score-pill" id="scan-res-score">0/100</span>
+              </div>
+              <p class="muted" id="scan-res-meta"></p>
+              <div id="scan-hash-row" hidden style="margin-top:8px">
+                <code class="mono hash-line" id="scan-sha256"></code>
+                <div class="chips">
+                  <button type="button" class="chip" id="btn-scan-copy-hash">Copiar SHA-256</button>
+                  <button type="button" class="chip neon" id="btn-scan-vt">VirusTotal ↗</button>
+                </div>
+              </div>
+              <div class="stack" id="scan-findings" style="margin-top:10px"></div>
+            </article>
           </div>
-        </article>
 
-        <!-- OPENCODE STATUS -->
-        <article class="card">
-          <div class="row">
-            <div>
-              <h2>OpenCode Local</h2>
-              <p class="muted" id="oc-status-sub">Verificando serviço…</p>
-            </div>
-            <span class="badge" id="oc-badge">…</span>
+          <div class="subpanel" data-sub="prompts" hidden>
+            <article class="panel">
+              <div class="row-between">
+                <h2>Prompt Lab</h2>
+                <span class="tag" id="pr-status-tag">Checando…</span>
+              </div>
+              <div class="grid2" style="margin-top:10px">
+                <select id="pr-target" class="field">
+                  <option value="">IA: Auto</option>
+                  <option value="claude">Claude</option>
+                  <option value="chatgpt">ChatGPT</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="codex">Codex</option>
+                </select>
+                <select id="pr-lang" class="field">
+                  <option value="pt">PT-BR</option>
+                  <option value="en">EN</option>
+                </select>
+              </div>
+              <textarea id="pr-input" class="field area" rows="3" placeholder="Descreva seu prompt…" style="margin-top:10px"></textarea>
+              <div class="row-gap" style="margin-top:8px">
+                <button type="button" class="btn neon full" id="btn-pr-send">Gerar</button>
+                <button type="button" class="btn bad sm" id="btn-pr-abort" hidden>Parar</button>
+              </div>
+            </article>
+            <article class="panel" id="pr-out-card" hidden>
+              <div class="row-between">
+                <strong id="pr-phase-label">Resultado</strong>
+                <div class="row-gap">
+                  <button type="button" class="chip" id="btn-pr-copy">Copiar</button>
+                  <button type="button" class="chip neon" id="btn-pr-save">Salvar</button>
+                </div>
+              </div>
+              <pre class="terminal mono" id="pr-output" style="margin-top:8px;max-height:360px"></pre>
+            </article>
           </div>
-          <div class="row-wrap">
-            <button type="button" class="btn primary sm" id="btn-oc-reconnect">Reconectar</button>
-            <button type="button" class="btn sm" id="btn-oc-install" hidden>Instalar OpenCode</button>
-          </div>
-        </article>
 
-        <!-- PROXY GRÁTIS (OPCIONAL) -->
-        <article class="card">
-          <div class="row">
-            <div>
-              <h2>Proxy Grátis</h2>
-              <p class="muted" id="px-sub">Opcional — proxies testados no opencode.ai</p>
-            </div>
-            <span class="badge" id="px-badge">0</span>
-          </div>
-          <div class="row-wrap">
-            <button type="button" class="btn sm primary" id="btn-px-find">Buscar proxies</button>
-            <button type="button" class="btn sm" id="btn-px-rot">Trocar proxy</button>
-          </div>
-        </article>
+          <div class="subpanel" data-sub="sources" hidden><div class="stack" id="sources-list"></div></div>
 
-        <!-- AJUSTES SIMPLES -->
-        <article class="card">
-          <h2>Preferências</h2>
-          <div class="row">
-            <div>
-              <strong>Manter Termux acordado (Wake-Lock)</strong>
-              <p class="muted">Evita pausa em segundo plano</p>
-            </div>
-            <label class="switch"><input type="checkbox" id="chk-wakelock"><span class="slider"></span></label>
+          <div class="subpanel" data-sub="offsets" hidden>
+            <input type="search" id="off-search" class="field" placeholder="Buscar jogo ou engine…">
+            <div class="stack" id="offsets-list" style="margin-top:10px"></div>
           </div>
-          <div class="row">
-            <div>
-              <strong>Tema Claro</strong>
-              <p class="muted">Desligado = Preto AMOLED</p>
-            </div>
-            <label class="switch"><input type="checkbox" id="chk-light"><span class="slider"></span></label>
+
+          <div class="subpanel" data-sub="imgui" hidden><div class="imgui-grid" id="imgui-list"></div></div>
+
+          <div class="subpanel" data-sub="sites" hidden><div class="stack" id="sites-list"></div></div>
+
+          <div class="subpanel" data-sub="ascii" hidden>
+            <article class="panel">
+              <div class="row-between">
+                <h2>ASCII Studio</h2>
+                <button type="button" class="chip bad" id="btn-ascii-off">Desligar</button>
+              </div>
+              <div class="ascii-box">
+                <canvas id="ascii-preview-canvas" width="480" height="160"></canvas>
+                <span class="ascii-label" id="ascii-active-label">Aurora</span>
+              </div>
+              <div class="grid2" style="margin-top:10px">
+                <select id="ascii-glyphs" class="field">
+                  <option value="ascii">ASCII</option>
+                  <option value="braille">Braille</option>
+                  <option value="blocks">Blocos</option>
+                  <option value="katakana">Katakana</option>
+                </select>
+                <select id="ascii-scale" class="field">
+                  <option value="normal">Normal</option>
+                  <option value="fine">Fino</option>
+                  <option value="chunky">Grande</option>
+                </select>
+              </div>
+              <button type="button" class="btn neon full" id="btn-ascii-apply-bg" style="margin-top:10px">Aplicar no Fundo</button>
+              <input type="search" id="ascii-search" class="field" placeholder="Buscar cena…" style="margin-top:10px">
+              <div class="ascii-chips" id="ascii-grid"></div>
+            </article>
           </div>
-          <button type="button" class="btn full" id="btn-reopen-guide">Ver tutorial de como usar</button>
-        </article>
-      </div>
-    </section>
+
+          <div class="subpanel" data-sub="backups" hidden>
+            <article class="panel">
+              <div class="row-between">
+                <h2>Backups</h2>
+                <button type="button" class="chip" id="btn-bk-prune">Limpar antigos</button>
+              </div>
+              <div class="stack" id="backups-list" style="margin-top:10px"></div>
+            </article>
+          </div>
+
+          <div class="subpanel" data-sub="settings" hidden>
+            <article class="panel zaz-card">
+              <div class="row-gap">
+                <img class="zaz-emblem" src="assets/openzaz.svg" alt="OpenZaz">
+                <div>
+                  <h2>OpenZaz</h2>
+                  <p class="muted">by Zaz</p>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel">
+              <h2>Tema</h2>
+              <div class="pills" id="theme-tabs" style="margin-top:8px">
+                <button type="button" data-theme-pick="amoled" aria-pressed="true">Preto</button>
+                <button type="button" data-theme-pick="stealth" aria-pressed="false">Stealth</button>
+                <button type="button" data-theme-pick="light" aria-pressed="false">Claro</button>
+              </div>
+              <div class="trow">
+                <div><strong>Reduzir falas do Ultra-T</strong></div>
+                <label class="switch"><input type="checkbox" id="chk-ut-reduced"><span class="slider"></span></label>
+              </div>
+              <div class="trow">
+                <div><strong>Silenciar som</strong></div>
+                <label class="switch"><input type="checkbox" id="chk-ut-muted"><span class="slider"></span></label>
+              </div>
+              <div class="trow">
+                <div><strong>Auto-Hop no Gateway</strong></div>
+                <label class="switch"><input type="checkbox" id="chk-auto-hop" checked><span class="slider"></span></label>
+              </div>
+              <div class="trow">
+                <div><strong>Wake-Lock</strong></div>
+                <label class="switch"><input type="checkbox" id="chk-wakelock"><span class="slider"></span></label>
+              </div>
+              <button type="button" class="btn full" id="btn-reopen-guide" style="margin-top:10px">Ver tutorial de como usar</button>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FLOATING AMOLED PILL DOCK -->
+    <nav class="dock" aria-label="Navegação">
+      <button type="button" data-nav="home" aria-current="page">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span>Home</span>
+      </button>
+      <button type="button" data-nav="chat">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1Z"/></svg>
+        <span>Chat</span>
+      </button>
+      <button type="button" data-nav="tunnel">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg>
+        <span>Túnel</span>
+      </button>
+      <button type="button" data-nav="market">
+        <svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 8 9-3m-9 3-9-3m9 3v10"/></svg>
+        <span>Market</span>
+      </button>
+      <button type="button" data-nav="more">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>Mais</span>
+      </button>
+    </nav>
   </div>
 
-  <!-- CONVERSAS DRAWER -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog class="sheet" id="dlg-agent">
+    <div class="sheet-head">
+      <h2 id="dlg-ag-title">Preset</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-agent">✕</button>
+    </div>
+    <div id="dlg-ag-fields" hidden>
+      <input id="dlg-ag-name" class="field" placeholder="Nome" style="margin-bottom:8px">
+      <input id="dlg-ag-models" class="field" placeholder="Modelos" style="margin-bottom:8px">
+    </div>
+    <textarea id="dlg-ag-body" class="field area mono" rows="12" spellcheck="false"></textarea>
+    <div class="sheet-actions">
+      <button type="button" class="btn" id="dlg-ag-copy">Copiar</button>
+      <button type="button" class="btn bad" id="dlg-ag-delete" hidden>Excluir</button>
+      <button type="button" class="btn neon" id="dlg-ag-apply">Aplicar</button>
+      <button type="button" class="btn neon" id="dlg-ag-save" hidden>Salvar</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="dlg-market">
+    <div class="sheet-head">
+      <h2 id="dlg-mk-title">Item</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-market">✕</button>
+    </div>
+    <span class="kicker" id="dlg-mk-kind">SKILL</span>
+    <p id="dlg-mk-desc" class="muted" style="margin:6px 0 10px"></p>
+    <div id="dlg-mk-mcp" hidden>
+      <label class="lbl">Comando (JSON)</label>
+      <textarea id="dlg-mk-cmd" class="field area mono" rows="3" spellcheck="false"></textarea>
+      <label class="lbl" style="margin-top:8px">Env (JSON)</label>
+      <textarea id="dlg-mk-env" class="field area mono" rows="3" spellcheck="false"></textarea>
+    </div>
+    <div class="sheet-actions">
+      <button type="button" class="btn bad" id="dlg-mk-uninstall" hidden>Remover</button>
+      <button type="button" class="btn" id="dlg-mk-test" hidden>Testar</button>
+      <button type="button" class="btn neon" id="dlg-mk-action">Instalar</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="dlg-imgui">
+    <div class="sheet-head">
+      <h2 id="dlg-im-title">Menu</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-imgui">✕</button>
+    </div>
+    <small id="dlg-im-credit" class="muted"></small>
+    <img id="dlg-im-img" class="zoom-img" src="" alt="">
+    <div class="sheet-actions">
+      <button type="button" class="btn neon full" id="dlg-im-dl">Baixar</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="dlg-dump">
+    <div class="sheet-head">
+      <h2 id="dlg-dp-title">Dump C++</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-dump">✕</button>
+    </div>
+    <textarea id="dlg-dp-body" class="field area mono" rows="14" readonly spellcheck="false"></textarea>
+    <div class="sheet-actions">
+      <button type="button" class="btn neon full" id="dlg-dp-copy">Copiar Dump</button>
+    </div>
+  </dialog>
+
   <dialog class="sheet" id="dlg-sessions">
     <div class="sheet-head">
       <h2>Conversas</h2>
-      <button type="button" class="icon-btn" data-close="dlg-sessions" aria-label="Fechar">✕</button>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-sessions">✕</button>
     </div>
-    <div id="sessions-list" style="max-height:54vh;overflow-y:auto"></div>
-    <button type="button" class="btn primary full" id="btn-dlg-new" style="margin-top:8px">+ Nova conversa</button>
+    <div id="chat-sessions-list" style="max-height:56vh;overflow-y:auto"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn neon full" id="btn-dlg-new-sess">+ Nova Conversa</button>
+    </div>
   </dialog>
 
-  <!-- FIRST-TIME WELCOME / HOW TO USE GUIDE -->
+  <dialog class="sheet" id="dlg-img-preview">
+    <div class="sheet-head">
+      <h2>Imagem</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-img-preview">✕</button>
+    </div>
+    <img id="dlg-img-full" class="zoom-img" src="" alt="Preview">
+  </dialog>
+
   <dialog class="sheet" id="dlg-guide">
     <div class="sheet-head">
       <h2>Como usar o OpenZaz</h2>
-      <button type="button" class="icon-btn" data-close="dlg-guide" aria-label="Fechar">✕</button>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-guide">✕</button>
     </div>
-    <p class="muted" style="margin-bottom:12px">Interface simples no celular para usar o OpenCode direto pelo Termux.</p>
-
+    <p class="muted" style="margin-bottom:10px">Painel móvel no Termux para usar o OpenCode, túnel, market e ferramentas direto do celular.</p>
     <div class="guide-step">
       <div class="guide-num">1</div>
       <div>
-        <strong>Converse e escolha o modelo</strong>
-        <p>No topo do chat você escolhe o modelo, o nível de pensamento (Default, Mínimo, Máximo) e o modo Build ou Plan.</p>
+        <strong>Chat com OpenCode + Imagens</strong>
+        <p>Na aba <strong>Chat</strong> (ou tocando em Abrir Chat na Home), escolha o modelo, nível de pensamento (Default, Mínimo, Máximo) e mande texto ou imagens no botão <strong>+</strong>.</p>
       </div>
     </div>
     <div class="guide-step">
       <div class="guide-num">2</div>
       <div>
-        <strong>Envie imagens e códigos</strong>
-        <p>Toque no botão <strong>+</strong> na barra de mensagem para mandar prints ou fotos da galeria. Blocos de código têm cópia em 1 toque.</p>
+        <strong>Túnel, Proxy Grátis, Market e Agents</strong>
+        <p>Use a aba <strong>Túnel</strong> para Route64 IPv6, Proxy Grátis e Gateway, <strong>Market</strong> para instalar skills/MCPs offline e <strong>Mais</strong> para Agents e ferramentas.</p>
       </div>
     </div>
     <div class="guide-step">
       <div class="guide-num">3</div>
       <div>
-        <strong>Controle do celular com ADB (Opcional)</strong>
-        <p>Quer deixar o OpenCode mexer no celular inteiro? Toque na engrenagem <strong>⚙</strong> no topo e ative <strong>ADB</strong> (só ativa se quiser).</p>
+        <strong>ADB Pair no celular (Opcional)</strong>
+        <p>Quer controlar o celular inteiro via ADB? Abra <strong>Mais → ADB Pair</strong> e ative só se quiser usar.</p>
       </div>
     </div>
-
-    <button type="button" class="btn primary full" id="btn-guide-ok" style="margin-top:6px">Entendi, começar</button>
-  </dialog>
-
-  <!-- IMAGE PREVIEW -->
-  <dialog class="sheet" id="dlg-img">
-    <div class="sheet-head">
-      <h2>Imagem</h2>
-      <button type="button" class="icon-btn" data-close="dlg-img" aria-label="Fechar">✕</button>
+    <div class="sheet-actions">
+      <button type="button" class="btn neon full" id="btn-guide-ok">Entendi, começar</button>
     </div>
-    <img id="dlg-img-el" class="zoom-img" src="" alt="Imagem">
   </dialog>
 
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <dialog class="sheet" id="dlg-evil">
+    <div class="sheet-head">
+      <h2>Overclock Ultra-T</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-evil">✕</button>
+    </div>
+    <p class="muted">Digite <strong class="mono">1234</strong> para liberar os módulos extras.</p>
+    <input id="inp-evil-pass" type="password" inputmode="numeric" class="field" placeholder="1234" style="margin-top:10px">
+    <div class="sheet-actions">
+      <button type="button" class="btn" data-close-dlg="dlg-evil">Cancelar</button>
+      <button type="button" class="btn neon" id="btn-evil-confirm">Desbloquear</button>
+    </div>
+  </dialog>
 </body>
 </html>
