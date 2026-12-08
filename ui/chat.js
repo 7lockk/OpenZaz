@@ -41,13 +41,17 @@
     else if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
   }
 
-  function setBusy(on) {
+  function setBusy(on, executing = false) {
     chatState.busy = Boolean(on);
     const sendBtn = $('btn-chat-send');
     const stopBtn = $('btn-chat-stop');
     if (sendBtn) sendBtn.hidden = chatState.busy;
     if (stopBtn) stopBtn.hidden = !chatState.busy;
-    try { if (typeof ultrat !== 'undefined' && ultrat.setBusy) ultrat.setBusy(chatState.busy); } catch {}
+    try {
+      if (typeof ultrat !== 'undefined' && ultrat.setState) {
+        if (chatState.busy) ultrat.setState(executing ? 'EXECUTING' : 'THINKING');
+      }
+    } catch {}
   }
 
   function updateConnBadge(stateStr, label) {
@@ -228,13 +232,17 @@
     if (!chatState.messages.length && !hasLive && !chatState.permissions.length) {
       feed.innerHTML = `
         <div class="chat-empty">
-          <div class="chat-empty-ring"></div>
-          <h2>OpenZaz Chat</h2>
-          <p>${chatState.connected ? `Conectado ao OpenCode v${esc(chatState.version)}` : 'Conectando ao OpenCode local…'}</p>
+          <pre class="chat-empty-ascii" aria-hidden="true">  .==---==.
+ /  .===.  \\
+|  | (◎) |  |
+ \\  '==='  /
+  '==---=='</pre>
+          <h2>No que vamos mexer?</h2>
+          <p>${chatState.connected ? `OPENCODE v${esc(chatState.version)} · PRONTO` : 'SINCRONIZANDO OPENCODE…'}</p>
           <div class="chat-starters">
-            <button type="button" class="chip neon" data-starter="Analise os arquivos desta pasta e resuma o projeto.">Analisar projeto</button>
-            <button type="button" class="chip" data-starter="Me ajude a corrigir um erro no meu código.">Corrigir erro</button>
-            <button type="button" class="chip" data-starter="Crie um script em Python limpo e rápido.">Criar script</button>
+            <button type="button" class="chat-starter-pill" data-starter="Analise os arquivos desta pasta e resuma o projeto.">Analisar projeto</button>
+            <button type="button" class="chat-starter-pill" data-starter="Me ajude a corrigir um erro no meu código.">Corrigir erro</button>
+            <button type="button" class="chat-starter-pill" data-starter="Crie um script em Python limpo e rápido.">Criar script</button>
           </div>
         </div>
       `;
@@ -274,10 +282,10 @@
           }
         }
         if (!inner.length) continue;
-        const meta = [m.model?.id || '', m.agent || ''].filter(Boolean).join(' · ');
+        const meta = [m.model?.id || 'opencode', m.agent || ''].filter(Boolean).join(' · ');
         partsHtml.push(`
           <div class="chat-msg assistant">
-            ${meta ? `<div class="chat-meta">${esc(meta)}</div>` : ''}
+            <div class="chat-asst-head"><span class="chat-asst-mark">◎</span><span>${esc(meta)}</span></div>
             <div class="chat-bubble">${inner.join('')}</div>
           </div>
         `);
@@ -286,7 +294,7 @@
       }
     }
 
-    // Live streaming bubble while OpenCode responds
+    // Live streaming response (ChatGPT-clean full-width flow with Ultra-T marker)
     if (hasLive) {
       const liveInner = [];
       if (chatState.liveReasoning) {
@@ -298,11 +306,11 @@
       if (chatState.liveText) {
         liveInner.push(`<div class="chat-md">${renderMarkdown(chatState.liveText)}<span class="chat-cursor"></span></div>`);
       } else {
-        liveInner.push(`<div class="chat-meta">Ultra-T processando<span class="chat-cursor"></span></div>`);
+        liveInner.push(`<div class="chat-md"><span class="muted mono">processando…</span><span class="chat-cursor"></span></div>`);
       }
       partsHtml.push(`
         <div class="chat-msg assistant">
-          <div class="chat-meta">AO VIVO · ${esc(selectedModelObj()?.id || 'opencode')}</div>
+          <div class="chat-asst-head"><span class="chat-asst-mark">◎</span><span>${esc(selectedModelObj()?.id || 'opencode')} · AO VIVO</span></div>
           <div class="chat-bubble">${liveInner.join('')}</div>
         </div>
       `);
@@ -515,24 +523,24 @@
     if (sid && chatState.activeSessionId && sid !== chatState.activeSessionId) return;
 
     if (type === 'session.execution.started' || type === 'session.step.started') {
-      setBusy(true);
+      setBusy(true, false);
       renderFeed();
     } else if (type === 'session.text.delta') {
-      setBusy(true);
+      setBusy(true, false);
       const d = p.delta ?? p.text ?? '';
       if (d) {
         chatState.liveText += String(d);
         renderFeed();
       }
     } else if (type === 'session.reasoning.delta') {
-      setBusy(true);
+      setBusy(true, false);
       const d = p.delta ?? p.text ?? '';
       if (d) {
         chatState.liveReasoning += String(d);
         renderFeed();
       }
     } else if (type === 'session.tool.called' || type === 'session.tool.input.started') {
-      setBusy(true);
+      setBusy(true, true);
       const tid = String(p.callID || p.toolID || p.id || `t_${chatState.liveTools.size}`);
       chatState.liveTools.set(tid, {
         id: tid,
@@ -561,6 +569,13 @@
       chatState.liveReasoning = '';
       chatState.liveTools.clear();
       scheduleMessagesReload();
+      try {
+        if (typeof ultrat !== 'undefined' && ultrat.setState) {
+          if (type === 'session.execution.failed') ultrat.setState('ERROR');
+          else if (type === 'session.execution.succeeded' || type === 'session.idle') ultrat.setState('SUCCESS');
+          else ultrat.setState('READY');
+        }
+      } catch {}
       if (type === 'session.execution.failed') {
         notify(p.error || 'Execução encerrada com erro.', true);
       }
@@ -794,6 +809,14 @@
   window.openzazChat = {
     open: () => connect(false),
     reconnect: () => connect(true),
+    openSession: async sid => {
+      await connect(false);
+      if (sid) await selectSession(sid);
+    },
+    newChat: async () => {
+      await connect(false);
+      await newSession();
+    },
     isConnected: () => chatState.connected,
   };
 

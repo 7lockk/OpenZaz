@@ -22,7 +22,7 @@
   let toastTimer = 0;
   function toast(msg, bad = false) {
     if (!msg) return;
-    try { if (typeof ultrat !== 'undefined') ultrat.react(bad ? 'alert' : 'happy'); } catch {}
+    try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState(bad ? 'ERROR' : 'SUCCESS', { sound: false }); } catch {}
     const el = $('toast');
     el.hidden = false;
     el.textContent = msg;
@@ -249,15 +249,57 @@
     try { if (typeof ultrat !== 'undefined') ultrat.setEvil(Boolean(on)); } catch {}
   }
 
+  let lastQuickSessKey = '';
+  async function loadHomeSessions() {
+    const box = $('home-sessions-list');
+    if (!box) return;
+    try {
+      const r = await apiGet('/api/chat/sessions');
+      if (!r.ok) {
+        box.innerHTML = '<small class="muted mono">Toque em Abrir Chat para parear o OpenCode.</small>';
+        return;
+      }
+      const list = (r.sessions || []).slice(0, 3);
+      const key = JSON.stringify(list.map(s => [s.id, s.title, s.model?.id, s.busy]));
+      if (key === lastQuickSessKey) return;
+      lastQuickSessKey = key;
+      if (!list.length) {
+        box.innerHTML = '<small class="muted mono">Nenhuma conversa ainda — toque em + Nova.</small>';
+        return;
+      }
+      box.innerHTML = list.map(s => `
+        <button type="button" class="home-sess-item" data-home-sess="${esc(s.id)}">
+          <strong>${esc(s.title)}</strong>
+          <small>${esc(s.busy ? 'ATIVO' : (s.model?.id || s.agent || 'opencode'))}</small>
+        </button>
+      `).join('');
+      box.querySelectorAll('[data-home-sess]').forEach(btn => {
+        btn.onclick = () => {
+          const sid = btn.dataset.homeSess;
+          switchTab('chat', true);
+          window.openzazChat?.openSession(sid);
+        };
+      });
+    } catch {
+      box.innerHTML = '<small class="muted mono">OpenCode offline.</small>';
+    }
+  }
+
   async function refreshState() {
     try {
       const data = await apiGet('/api/state');
       if (!data.ok) return;
       appState = data;
       renderState(data);
+      // Reflect real active background jobs on 3D ASCII Ultra-T
+      const busyJob = Boolean(data.infinite?.opencode_install_job?.running || data.proxies?.job?.running);
+      if (busyJob && typeof ultrat !== 'undefined' && ultrat.setState) {
+        ultrat.setState('EXECUTING');
+      }
     } catch {
       $('top-status-pill').dataset.state = 'bad';
       $('top-status-text').textContent = 'OFF';
+      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('ERROR', { sound: false }); } catch {}
     }
   }
 
@@ -1000,24 +1042,33 @@
     };
     $('qt-tunnel').onclick = async () => {
       const on = Boolean(appState?.infinite?.tunnel_running);
+      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
       const r = await apiPost(on ? '/api/tunnel/stop' : '/api/tunnel/start');
       toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok && !on) sayUt('Túnel Route64 ativo.', 'happy', 'upgrade');
+      if (r.ok && !on) sayUt('Túnel Route64 ativo.', 'success', 'upgrade');
       refreshState();
     };
     $('qt-hop').onclick = async () => {
       toast('Rotacionando IPv6…');
+      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
       const r = await apiPost('/api/tunnel/hop', { mark_spent: true, verify: true });
       toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok) sayUt('Nova lane IPv6 pronta.', 'wink', 'upgrade');
+      if (r.ok) sayUt('Nova lane IPv6 pronta.', 'success', 'upgrade');
       refreshState();
     };
     $('qt-gateway').onclick = async () => {
       const on = Boolean(appState?.gateway?.running);
+      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
       const r = await apiPost(on ? '/api/gateway/stop' : '/api/gateway/start');
       toast(r.ok ? r.message : r.error, !r.ok);
       refreshState();
     };
+    if ($('btn-home-new-chat')) {
+      $('btn-home-new-chat').onclick = () => {
+        switchTab('chat', true);
+        window.openzazChat?.newChat();
+      };
+    }
 
     $('btn-px-harvest').onclick = async () => {
       toast('Buscando e testando proxies em opencode.ai…');
@@ -1172,9 +1223,14 @@
   async function boot() {
     renderCollections();
     bind();
-    await Promise.all([refreshState(), loadUsage(false)]);
-    setTimeout(() => sayUt('Ultra-T online. Pronto, Zaz.', 'wink', 'chirp'), 500);
-    setInterval(() => { if (!document.hidden) refreshState(); }, 12000);
+    await Promise.all([refreshState(), loadUsage(false), loadHomeSessions()]);
+    setTimeout(() => sayUt('ULTRA-T 3D ASCII pronto.', 'ready', 'chirp'), 450);
+    setInterval(() => {
+      if (!document.hidden) {
+        refreshState();
+        if (currentTab === 'home') loadHomeSessions();
+      }
+    }, 12000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

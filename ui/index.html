@@ -11,12 +11,12 @@
   <link rel="icon" type="image/svg+xml" href="assets/openzaz.svg">
   <link rel="apple-touch-icon" href="assets/openzaz-192.png">
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
-  <link rel="stylesheet" href="amoled.css?v=4">
-  <script src="ultrat.js?v=4" defer></script>
-  <script src="catalogs.js?v=4" defer></script>
-  <script src="ascii_scenes.js?v=4" defer></script>
-  <script src="chat.js?v=4" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <link rel="stylesheet" href="amoled.css?v=5">
+  <script src="ultrat.js?v=5" defer></script>
+  <script src="catalogs.js?v=5" defer></script>
+  <script src="ascii_scenes.js?v=5" defer></script>
+  <script src="chat.js?v=5" defer></script>
+  <script src="app.js?v=5" defer></script>
 </head>
 <body>
   <canvas id="bg-ascii-canvas" aria-hidden="true"></canvas>
@@ -54,61 +54,101 @@
            ================================================================ -->
       <section class="page active" data-page="home">
 
-        <!-- ULTRA-T MECHAMORPH HERO -->
-        <article class="panel hero-core companion" data-mood="idle" data-color="green" data-evil="0">
-          <div class="corner tl"></div><div class="corner tr"></div>
-          <div class="corner bl"></div><div class="corner br"></div>
-
-          <div class="ut-col">
-            <button type="button" id="pet" class="ut-stage" aria-label="Ultra-T">
-              <canvas id="ultrat-canvas" width="240" height="290"></canvas>
-            </button>
+        <!-- ULTRA-T 3D ASCII PROTAGONIST HERO -->
+        <article class="panel hero-core companion" data-state="ready" data-mood="ready" data-color="green" data-evil="0">
+          <div class="hero-hud-bar">
+            <div class="hero-id">
+              <span class="circuit-tag">ULTRA-T // 3D ASCII</span>
+              <span class="mono ver-tag" id="home-ver">v1.0.0</span>
+            </div>
             <div class="ut-status">
               <span class="ut-dot"></span>
-              <span id="mood">Online</span>
+              <span id="mood">READY</span>
             </div>
           </div>
 
-          <div class="core-col">
-            <div class="core-head">
-              <span class="circuit-tag">ULTRA-T</span>
-              <span class="mono ver-tag" id="home-ver">v1.0.0</span>
-            </div>
-            <h1 id="home-greeting">OpenZaz</h1>
-            <p class="muted" id="home-health-sub">Carregando módulos Termux…</p>
+          <div class="ut-stage-wrap">
+            <button type="button" id="pet" class="ut-stage" aria-label="Ultra-T 3D ASCII">
+              <canvas id="ultrat-canvas"></canvas>
+            </button>
             <div class="ut-bubble" id="ultrat-bubble" role="status" aria-live="polite" hidden></div>
+          </div>
 
-            <div class="core-controls">
-              <div class="seg" id="mode-switch">
-                <button type="button" data-complexity="simple" aria-pressed="true">Simples</button>
-                <button type="button" data-complexity="improved" aria-pressed="false">Completo</button>
-                <button type="button" data-complexity="complex" aria-pressed="false">Complexo</button>
-              </div>
-              <select id="pet-color" class="color-pick" aria-label="Cor Ultra-T">
-                <option value="green">Verde</option>
-                <option value="purple">Roxo</option>
-                <option value="cyan">Ciano</option>
-                <option value="red">Vermelho</option>
-                <option value="gold">Ouro</option>
-              </select>
+          <div class="hero-foot">
+            <div class="hero-title-group">
+              <h1 id="home-greeting">OpenZaz</h1>
+              <p id="home-health-sub">Sincronizando módulos Termux…</p>
             </div>
+          </div>
+
+          <div class="hero-controls">
+            <div class="seg" id="mode-switch">
+              <button type="button" data-complexity="simple" aria-pressed="true">Simples</button>
+              <button type="button" data-complexity="improved" aria-pressed="false">Completo</button>
+              <button type="button" data-complexity="complex" aria-pressed="false">Complexo</button>
+            </div>
+            <select id="pet-color" class="color-pick" aria-label="Cor Ultra-T">
+              <option value="green">VERDE</option>
+              <option value="purple">ROXO</option>
+              <option value="cyan">CIANO</option>
+              <option value="red">VERMELHO</option>
+              <option value="gold">OURO</option>
+            </select>
           </div>
         </article>
 
-        <!-- ORIGINAL COMMAND DECK -->
-        <div class="deck">
-          <button type="button" class="launch-bar" id="qt-opencode">
-            <div class="launch-left">
-              <span class="launch-orb">
-                <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>
-              </span>
-              <div>
-                <strong id="qt-oc-title">Abrir Chat OpenCode</strong>
-                <small id="qt-oc-sub">Interface própria OpenZaz · com envio de imagem</small>
-              </div>
+        <!-- PRIMARY OPENCODE CHAT LAUNCHER -->
+        <button type="button" class="launch-bar" id="qt-opencode">
+          <div class="launch-left">
+            <span class="launch-orb">
+              <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>
+            </span>
+            <div>
+              <strong id="qt-oc-title">Abrir Chat OpenCode</strong>
+              <small id="qt-oc-sub">Interface OpenZaz · streaming e envio de imagem</small>
             </div>
-            <span class="state-chip" id="qt-oc-badge">OFF</span>
-          </button>
+          </div>
+          <span class="state-chip" id="qt-oc-badge">ABRIR</span>
+        </button>
+
+        <!-- QUICK ACCESS TO RECENT OPENCODE SESSIONS -->
+        <article class="panel" id="home-sessions-card">
+          <div class="row-between">
+            <div>
+              <span class="kicker">OPENCODE · SESSÕES</span>
+              <h2>Acesso Rápido</h2>
+            </div>
+            <button type="button" class="chip neon" id="btn-home-new-chat">+ Nova</button>
+          </div>
+          <div class="home-sessions" id="home-sessions-list">
+            <small class="muted mono">Conectando sessões OpenCode…</small>
+          </div>
+        </article>
+
+        <!-- UNIFIED SYSTEM HUD (TÚNEL · IPV6 · GATEWAY · INFINITE TERMUX) -->
+        <article class="panel">
+          <div class="row-between">
+            <div class="min0">
+              <span class="kicker">INFINITE TERMUX · REDE &amp; GATEWAY</span>
+              <h2 class="mono ip-display" id="home-lane-ip">—</h2>
+            </div>
+            <button type="button" class="chip" id="btn-copy-lane">Copiar</button>
+          </div>
+
+          <div class="meta-line">
+            <span class="mono muted" id="home-prefix">—</span>
+            <span class="tag" id="home-lane-lat">Standby</span>
+          </div>
+
+          <div class="bar-block">
+            <div class="bar-labels">
+              <span id="home-pool-text">Livres: — / 256</span>
+              <span class="mono" id="home-lane-idx">#—</span>
+            </div>
+            <div class="track"><div class="fill" id="home-pool-fill" style="width:0%"></div></div>
+          </div>
+
+          <div class="hud-divider"></div>
 
           <div class="tactical-row">
             <button type="button" class="tac-btn" id="qt-tunnel">
@@ -138,28 +178,7 @@
               <small id="qt-gw-sub">:4199</small>
             </button>
           </div>
-        </div>
 
-        <!-- ROUTE64 IPV6 MONITOR -->
-        <article class="panel">
-          <div class="row-between">
-            <div class="min0">
-              <span class="kicker">INFINITE TERMUX · ROUTE64</span>
-              <h2 class="mono ip-display" id="home-lane-ip">—</h2>
-            </div>
-            <button type="button" class="chip" id="btn-copy-lane">Copiar</button>
-          </div>
-          <div class="meta-line">
-            <span class="mono muted" id="home-prefix">—</span>
-            <span class="tag" id="home-lane-lat">Standby</span>
-          </div>
-          <div class="bar-block">
-            <div class="bar-labels">
-              <span id="home-pool-text">Livres: — / 256</span>
-              <span class="mono" id="home-lane-idx">#—</span>
-            </div>
-            <div class="track"><div class="fill" id="home-pool-fill" style="width:0%"></div></div>
-          </div>
           <div class="chips">
             <button type="button" class="chip neon" id="btn-home-test5">Testar 5 Lanes</button>
             <button type="button" class="chip" id="btn-home-wakelock">Wake-Lock: OFF</button>
@@ -229,27 +248,32 @@
       </section>
 
       <!-- ================================================================
-           TAB 2: CHAT NATIVO OPENZAZ (POWERED BY OPENCODE)
+           TAB 2: CHAT NATIVO OPENZAZ (BASE CHATGPT MOBILE · IDENTIDADE ULTRA-T)
            ================================================================ -->
       <section class="page" data-page="chat">
-        <div class="chat-head">
-          <div class="chat-head-top">
-            <button type="button" class="chat-sess-btn" id="btn-chat-sessions">
-              <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h12M4 18h8"/></svg>
-              <span id="chat-sess-title">Nova conversa</span>
-            </button>
-            <span class="tag warn" id="chat-conn-tag">SYNC</span>
-            <button type="button" class="chip neon" id="btn-chat-new" title="Nova conversa">+ Nova</button>
-          </div>
-          <div class="chat-head-pickers">
-            <select id="chat-model-sel" class="chat-select" aria-label="Modelo OpenCode">
-              <option value="">Carregando modelos…</option>
+        <div class="chat-topbar">
+          <button type="button" class="chat-icon-btn" id="btn-chat-sessions" aria-label="Conversas" title="Conversas">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h14"/></svg>
+          </button>
+
+          <div class="chat-center-pills">
+            <select id="chat-model-sel" class="chat-model-pill" aria-label="Modelo OpenCode">
+              <option value="">Modelo…</option>
             </select>
-            <select id="chat-agent-sel" class="chat-select agent-sel" aria-label="Agent OpenCode">
+            <select id="chat-agent-sel" class="chat-agent-pill" aria-label="Agent OpenCode">
               <option value="build">Build</option>
               <option value="plan">Plan</option>
             </select>
           </div>
+
+          <button type="button" class="chat-icon-btn" id="btn-chat-new" aria-label="Nova conversa" title="Nova conversa">
+            <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+        </div>
+
+        <div class="chat-substrip">
+          <span id="chat-sess-title">Nova conversa</span>
+          <span class="tag warn" id="chat-conn-tag">SYNC</span>
         </div>
 
         <div class="chat-feed" id="chat-feed" aria-live="polite"></div>
@@ -258,12 +282,12 @@
           <div class="chat-attach-strip" id="chat-attach-strip" hidden></div>
           <input type="file" id="chat-img-input" accept="image/*" multiple hidden>
           <div class="chat-input-row">
-            <button type="button" class="chat-img-btn" id="btn-chat-img" aria-label="Enviar imagem" title="Enviar imagem">
-              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-6 6-2-2-5 5"/></svg>
+            <button type="button" class="chat-img-btn" id="btn-chat-img" aria-label="Anexar imagem" title="Anexar imagem">
+              <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             </button>
-            <textarea id="chat-input" class="chat-ta" rows="1" placeholder="Pergunte ou mande uma imagem…"></textarea>
+            <textarea id="chat-input" class="chat-ta" rows="1" placeholder="Mensagem para o OpenCode…"></textarea>
             <button type="button" class="chat-send-btn" id="btn-chat-send" aria-label="Enviar">
-              <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              <svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
             </button>
             <button type="button" class="chat-send-btn stop" id="btn-chat-stop" aria-label="Parar" hidden>
               <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
