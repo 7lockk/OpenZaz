@@ -153,7 +153,12 @@
   ];
 
   let appState = null;
+  let currentTab = 'home';
   let currentLogTab = 'events';
+  let lastQuickKey = '';
+  let lastEventsKey = '';
+  let lastTunKvKey = '';
+  let lastGwKvKey = '';
   let lanesData = [];
   let lanesFilter = 'all';
   let mkKind = 'all';
@@ -171,24 +176,33 @@
   let prJobId = '';
   let prPollTimer = 0;
 
-  function switchTab(tab) {
-    document.querySelectorAll('.page').forEach(s => s.classList.toggle('active', s.dataset.page === tab));
-    document.querySelectorAll('.dock button').forEach(b => {
-      if (b.dataset.nav === tab) b.setAttribute('aria-current', 'page');
-      else b.removeAttribute('aria-current');
-    });
-    if (tab === 'tunnel') loadLanes();
-    if (tab === 'market' && !$('mk-list').children.length) loadMarket(true);
-    if (tab === 'agents' && !agentsCache.length) loadAgents();
-    if (tab === 'more') closeSubView();
-    window.scrollTo({ top: 0, behavior: 'instant' });
+  function switchTab(tab, animate = true) {
+    const changed = tab !== currentTab;
+    if (animate && changed && typeof ultrat !== 'undefined' && ultrat.morphTo) {
+      ultrat.morphTo(tab);
+    }
+    currentTab = tab;
+    const apply = () => {
+      document.querySelectorAll('.page').forEach(s => s.classList.toggle('active', s.dataset.page === tab));
+      document.querySelectorAll('.dock button').forEach(b => {
+        if (b.dataset.nav === tab) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+      if (tab === 'tunnel') loadLanes();
+      if (tab === 'market' && !$('mk-list').children.length) loadMarket(true);
+      if (tab === 'agents' && !agentsCache.length) loadAgents();
+      if (tab === 'more') closeSubView();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    };
+    if (animate && changed) setTimeout(apply, 180);
+    else apply();
   }
 
   function openSubView(sub) {
     const titles = {
-      scanner: 'Scanner Offline', prompts: 'Prompt Lab', sources: 'Sources',
+      scanner: 'Scanner', prompts: 'Prompts', sources: 'Sources',
       offsets: 'Offsets', imgui: 'ImGui', sites: 'Sites',
-      ascii: 'ASCII Studio', backups: 'Backups', settings: 'Configurações',
+      ascii: 'ASCII', backups: 'Backups', settings: 'Config',
     };
     const isEvilItem = ['scanner', 'prompts', 'sources', 'offsets', 'imgui', 'sites'].includes(sub);
     if (isEvilItem && !(appState?.settings?.evil_mode)) {
@@ -196,7 +210,7 @@
       $('dlg-evil').showModal();
       return;
     }
-    switchTab('more');
+    switchTab('more', false);
     $('more-hub-root').hidden = true;
     $('more-subview').hidden = false;
     $('subview-title').textContent = titles[sub] || sub;
@@ -224,7 +238,7 @@
   function applyEvilUi(on) {
     document.documentElement.dataset.evil = on ? '1' : '0';
     $('chk-evil-toggle').checked = Boolean(on);
-    $('evil-banner-title').textContent = on ? 'Overclock ATIVO' : 'Desbloquear abas extras';
+    $('evil-banner-title').textContent = on ? 'Overclock ativo' : 'Desbloquear extras';
     document.querySelectorAll('[data-evil-item="1"]').forEach(el => el.classList.toggle('locked', !on));
     try { if (typeof ultrat !== 'undefined') ultrat.setEvil(Boolean(on)); } catch {}
   }
@@ -327,12 +341,16 @@
     $('btn-tun-toggle').classList.toggle('bad', Boolean(inf.tunnel_running));
     $('btn-tun-toggle').classList.toggle('neon', !inf.tunnel_running);
 
-    $('tun-info-kv').innerHTML = `
-      <div class="kv"><small>Proxy</small><b>${esc(inf.proxy_url || 'OFF')}</b></div>
-      <div class="kv"><small>Endpoint</small><b>${esc(inf.endpoint || '—')}</b></div>
-      <div class="kv"><small>IPv6 Saída</small><b>${esc(inf.exit_ip || inf.current_lane || '—')}</b></div>
-      <div class="kv"><small>Usadas</small><b>${inf.lanes_spent || 0} / ${inf.lanes_total || 0}</b></div>
-    `;
+    const tunKvKey = `${inf.proxy_url}|${inf.endpoint}|${inf.exit_ip}|${inf.current_lane}|${inf.lanes_spent}|${inf.lanes_total}`;
+    if (tunKvKey !== lastTunKvKey) {
+      lastTunKvKey = tunKvKey;
+      $('tun-info-kv').innerHTML = `
+        <div class="kv"><small>Proxy</small><b>${esc(inf.proxy_url || 'OFF')}</b></div>
+        <div class="kv"><small>Endpoint</small><b>${esc(inf.endpoint || '—')}</b></div>
+        <div class="kv"><small>IPv6 Saída</small><b>${esc(inf.exit_ip || inf.current_lane || '—')}</b></div>
+        <div class="kv"><small>Usadas</small><b>${inf.lanes_spent || 0} / ${inf.lanes_total || 0}</b></div>
+      `;
+    }
 
     $('oc-web-tag').textContent = inf.opencode_web_running ? `:${cfg.opencode_web_port || 4096}` : 'OFF';
     $('oc-web-tag').className = 'tag ' + (inf.opencode_web_running ? 'ok' : '');
@@ -341,12 +359,16 @@
     $('gw-card-tag').textContent = gw.running ? `ON :${gw.port}` : 'OFF';
     $('gw-card-tag').className = 'tag ' + (gw.running ? 'ok' : '');
     $('btn-gw-toggle').textContent = gw.running ? 'Parar Gateway' : 'Iniciar Gateway';
-    $('gw-info-kv').innerHTML = `
-      <div class="kv"><small>Endpoint</small><b>${esc(gw.url || '127.0.0.1:4199')}</b></div>
-      <div class="kv"><small>Saída</small><b>${esc(gw.proxy_url || 'direct')}</b></div>
-      <div class="kv"><small>Reqs / Failovers</small><b>${gw.stats?.requests || 0} / ${gw.stats?.failovers || 0}</b></div>
-      <div class="kv"><small>Modelo</small><b>${esc(gw.stats?.last_model || '—')}</b></div>
-    `;
+    const gwKvKey = `${gw.url}|${gw.proxy_url}|${gw.stats?.requests}|${gw.stats?.failovers}|${gw.stats?.last_model}`;
+    if (gwKvKey !== lastGwKvKey) {
+      lastGwKvKey = gwKvKey;
+      $('gw-info-kv').innerHTML = `
+        <div class="kv"><small>Endpoint</small><b>${esc(gw.url || '127.0.0.1:4199')}</b></div>
+        <div class="kv"><small>Saída</small><b>${esc(gw.proxy_url || 'direct')}</b></div>
+        <div class="kv"><small>Reqs / Failovers</small><b>${gw.stats?.requests || 0} / ${gw.stats?.failovers || 0}</b></div>
+        <div class="kv"><small>Modelo</small><b>${esc(gw.stats?.last_model || '—')}</b></div>
+      `;
+    }
 
     applyTheme(cfg.ui_theme || 'amoled', false);
     applyEvilUi(Boolean(cfg.evil_mode));
@@ -359,10 +381,20 @@
     } catch {}
 
     const qp = data.quick_paths || [];
-    $('scan-quick-chips').innerHTML = qp.map(p => `<button type="button" class="chip" data-sq="${esc(p.path)}">${esc(p.label)}</button>`).join('');
-    $('scan-quick-chips').querySelectorAll('[data-sq]').forEach(b => { b.onclick = () => { $('scan-path-input').value = b.dataset.sq; }; });
+    const qpKey = JSON.stringify(qp);
+    if (qpKey !== lastQuickKey) {
+      lastQuickKey = qpKey;
+      $('scan-quick-chips').innerHTML = qp.map(p => `<button type="button" class="chip" data-sq="${esc(p.path)}">${esc(p.label)}</button>`).join('');
+      $('scan-quick-chips').querySelectorAll('[data-sq]').forEach(b => { b.onclick = () => { $('scan-path-input').value = b.dataset.sq; }; });
+    }
 
-    if (currentLogTab === 'events') renderEvents(data.events || []);
+    if (currentLogTab === 'events') {
+      const evKey = JSON.stringify(data.events || []);
+      if (evKey !== lastEventsKey) {
+        lastEventsKey = evKey;
+        renderEvents(data.events || []);
+      }
+    }
 
     if (cfg.home_ascii_bg && cfg.home_ascii_bg !== 'none' && !asciiBgTheme) {
       loadAsciiThemes().then(() => {

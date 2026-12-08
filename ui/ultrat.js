@@ -1,39 +1,37 @@
-/* openzaz/ui/ultrat.js — Animated Ultra-T (Galvanic Mechamorph) [by Zaz] */
+/* openzaz/ui/ultrat.js — Full-body Ultra-T + Upgrade Morph Engine [by Zaz] */
 const ultrat = (() => {
   'use strict';
 
   const PALETTES = {
-    green:  { main: '#00ff66', soft: '#b9ffd4', dim: '#004d1f' },
-    purple: { main: '#b84dff', soft: '#ebd1ff', dim: '#3b1163' },
-    cyan:   { main: '#00e5ff', soft: '#ccf8ff', dim: '#004954' },
-    red:    { main: '#ff1e42', soft: '#ffc2cc', dim: '#590817' },
-    gold:   { main: '#ffd000', soft: '#fff3b8', dim: '#594700' },
+    green:  { main: '#00ff66', glow: 'rgba(0,255,102,0.24)', soft: '#c8ffde' },
+    purple: { main: '#b84dff', glow: 'rgba(184,77,255,0.24)', soft: '#ebd1ff' },
+    cyan:   { main: '#00e5ff', glow: 'rgba(0,229,255,0.24)', soft: '#ccf8ff' },
+    red:    { main: '#ff1e42', glow: 'rgba(255,30,66,0.28)', soft: '#ffc2cc' },
+    gold:   { main: '#ffd000', glow: 'rgba(255,208,0,0.24)', soft: '#fff3b8' },
   };
 
   const MOODS = {
     idle:     ['Online', 0],
-    wink:     ['Pronto!', 1100],
-    happy:    ['Upgraded!', 1600],
-    thinking: ['Sincronizando…', 1900],
-    alert:    ['Alerta!', 2000],
-    dizzy:    ['Sobrecarga…', 2400],
+    wink:     ['Pronto', 1000],
+    happy:    ['Upgraded', 1500],
+    thinking: ['Sync…', 1700],
+    alert:    ['Erro', 1800],
+    dizzy:    ['Glitch', 2100],
   };
 
-  const PET_LINES = [
-    'Ultra-T conectado, Zaz.',
-    'Sistemas integrados.',
-    'Circuitos em 100%.',
-    'Pronto pro upgrade.',
-  ];
+  const PET_LINES = ['Ultra-T pronto.', 'Upgrade ativo.', 'Circuitos ok.', 'Manda, Zaz.'];
 
   const canvas = document.getElementById('ultrat-canvas');
+  const morphCanvas = document.getElementById('ultrat-morph');
   const petBtn = document.getElementById('pet');
   const moodEl = document.getElementById('mood');
   const bubbleEl = document.getElementById('ultrat-bubble');
   const colorSel = document.getElementById('pet-color');
   const host = document.querySelector('.companion');
 
-  let ctx = canvas ? canvas.getContext('2d') : null;
+  const ctx = canvas ? canvas.getContext('2d', { alpha: true }) : null;
+  const mctx = morphCanvas ? morphCanvas.getContext('2d', { alpha: true }) : null;
+
   let mood = 'idle';
   let moodUntil = 0;
   let colorKey = 'green';
@@ -44,14 +42,432 @@ const ultrat = (() => {
   let lastSpeak = 0;
   let nextBlink = performance.now() + 2600;
   let blinkUntil = 0;
-  let rafId = 0;
+  let heroVisible = true;
+  let lastFrame = 0;
+
+  // Morph transition state
+  let morphActive = false;
+  let morphTab = 'market';
+  let morphStart = 0;
+  const MORPH_MS = 540;
 
   const isMuted = () => { try { return localStorage.getItem('openzaz.ultrat.muted') === '1'; } catch { return false; } };
   const isReduced = () => { try { return localStorage.getItem('openzaz.ultrat.reduced') === '1'; } catch { return false; } };
 
-  function activePalette() {
-    if (evilMode) return PALETTES.red;
-    return PALETTES[colorKey] || PALETTES.green;
+  function pal() {
+    return evilMode ? PALETTES.red : (PALETTES[colorKey] || PALETTES.green);
+  }
+
+  // Zero-shadowBlur crisp neon stroke (20x faster on Android GPU)
+  function neonStroke(c, w, p) {
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.strokeStyle = p.glow;
+    c.lineWidth = w * 2.7;
+    c.stroke();
+    c.strokeStyle = p.main;
+    c.lineWidth = w;
+    c.stroke();
+  }
+
+  function traceLine(c, pts, p, w, phase, off) {
+    c.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) c.moveTo(pts[i][0], pts[i][1]);
+      else c.lineTo(pts[i][0], pts[i][1]);
+    }
+    neonStroke(c, w, p);
+    const segs = pts.length - 1;
+    if (segs <= 0) return;
+    const t = ((phase + off) % 1 + 1) % 1;
+    const s = t * segs;
+    const idx = Math.min(segs - 1, Math.floor(s));
+    const u = s - idx;
+    const px = pts[idx][0] + (pts[idx + 1][0] - pts[idx][0]) * u;
+    const py = pts[idx][1] + (pts[idx + 1][1] - pts[idx][1]) * u;
+    c.beginPath();
+    c.arc(px, py, w * 0.95, 0, Math.PI * 2);
+    c.fillStyle = p.soft;
+    c.fill();
+  }
+
+  // Draw full-body classic Ben 10 Ultra-T (Galvanic Mechamorph)
+  function drawFullBody(c, cx, cy, scale, sec, p, mState, blinking) {
+    c.save();
+    const bob = Math.sin(sec * 2.5) * (mState === 'happy' ? 5 : 2.8);
+    const armSwing = Math.sin(sec * 2.5) * 4;
+    const wobble = mState === 'dizzy' ? Math.sin(sec * 16) * 0.08 : 0;
+    c.translate(cx, cy + bob);
+    c.scale(scale, scale);
+    c.rotate(wobble);
+
+    // Ground hover ring
+    c.beginPath();
+    c.ellipse(0, 122, 42, 7, 0, 0, Math.PI * 2);
+    c.fillStyle = p.glow;
+    c.fill();
+
+    // LEGS (black sleek mechamorph silhouette)
+    c.fillStyle = '#050706';
+    // Left leg
+    c.beginPath();
+    c.moveTo(-24, 34);
+    c.quadraticCurveTo(-30, 74, -27, 110);
+    c.quadraticCurveTo(-26, 118, -36, 119);
+    c.lineTo(-10, 119);
+    c.quadraticCurveTo(-8, 82, -5, 42);
+    c.closePath();
+    c.fill();
+    neonStroke(c, 2.2, p);
+
+    // Right leg
+    c.beginPath();
+    c.moveTo(24, 34);
+    c.quadraticCurveTo(30, 74, 27, 110);
+    c.quadraticCurveTo(26, 118, 36, 119);
+    c.lineTo(10, 119);
+    c.quadraticCurveTo(8, 82, 5, 42);
+    c.closePath();
+    c.fill();
+    neonStroke(c, 2.2, p);
+
+    // ARMS (fluid athletic stance, raised when happy)
+    const happyLift = mState === 'happy' ? -22 : 0;
+    // Left arm
+    c.beginPath();
+    c.moveTo(-34, -28);
+    c.bezierCurveTo(-58, -16 + happyLift * 0.4, -64, 16 + happyLift, -52 + armSwing * 0.5, 42 + happyLift);
+    c.quadraticCurveTo(-48 + armSwing * 0.5, 50 + happyLift, -40 + armSwing * 0.5, 46 + happyLift);
+    c.bezierCurveTo(-46, 20 + happyLift * 0.6, -42, -2 + happyLift * 0.3, -28, -8);
+    c.closePath();
+    c.fillStyle = '#050706';
+    c.fill();
+    neonStroke(c, 2.2, p);
+
+    // Right arm
+    c.beginPath();
+    c.moveTo(34, -28);
+    c.bezierCurveTo(58, -16 + happyLift * 0.4, 64, 16 + happyLift, 52 - armSwing * 0.5, 42 + happyLift);
+    c.quadraticCurveTo(48 - armSwing * 0.5, 50 + happyLift, 40 - armSwing * 0.5, 46 + happyLift);
+    c.bezierCurveTo(46, 20 + happyLift * 0.6, 42, -2 + happyLift * 0.3, 28, -8);
+    c.closePath();
+    c.fillStyle = '#050706';
+    c.fill();
+    neonStroke(c, 2.2, p);
+
+    // TORSO (Black outer frame + iconic classic Ultra-T WHITE front chest/stomach!)
+    c.beginPath();
+    c.moveTo(-36, -30);
+    c.quadraticCurveTo(0, -40, 36, -30);
+    c.lineTo(25, 38);
+    c.quadraticCurveTo(0, 44, -25, 38);
+    c.closePath();
+    c.fillStyle = '#050706';
+    c.fill();
+    neonStroke(c, 2.4, p);
+
+    // Classic white chest & belly plate
+    c.beginPath();
+    c.moveTo(-22, -26);
+    c.quadraticCurveTo(0, -32, 22, -26);
+    c.lineTo(15, 34);
+    c.quadraticCurveTo(0, 39, -15, 34);
+    c.closePath();
+    c.fillStyle = '#edf5f0';
+    c.fill();
+    c.strokeStyle = p.main;
+    c.lineWidth = 1.6;
+    c.stroke();
+
+    // Chest Hex Omnitrix-inspired emblem
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 6;
+      const hx = Math.cos(a) * 10.5;
+      const hy = -6 + Math.sin(a) * 10.5;
+      if (i === 0) c.moveTo(hx, hy); else c.lineTo(hx, hy);
+    }
+    c.closePath();
+    c.fillStyle = '#000000';
+    c.fill();
+    neonStroke(c, 1.8, p);
+    c.beginPath();
+    c.moveTo(-5, -11); c.lineTo(5, -1);
+    c.moveTo(5, -11); c.lineTo(-5, -1);
+    c.strokeStyle = p.main;
+    c.lineWidth = 2;
+    c.stroke();
+
+    // HEAD (Smooth teardrop Galvanic Mechamorph head)
+    c.beginPath();
+    c.moveTo(0, -110);
+    c.bezierCurveTo(32, -110, 42, -84, 38, -56);
+    c.bezierCurveTo(35, -38, 22, -30, 0, -28);
+    c.bezierCurveTo(-22, -30, -35, -38, -38, -56);
+    c.bezierCurveTo(-42, -84, -32, -110, 0, -110);
+    c.closePath();
+    c.fillStyle = '#040605';
+    c.fill();
+    neonStroke(c, 2.6, p);
+
+    // LIVE FLOWING CIRCUIT TRACES (head, arms, torso flanks, legs)
+    const ph = sec * (mState === 'happy' ? 0.95 : 0.45);
+    traceLine(c, [[0, -109], [0, -90]], p, 2.0, ph, 0.0);
+    traceLine(c, [[-22, -101], [-13, -88]], p, 1.8, ph, 0.15);
+    traceLine(c, [[22, -101], [13, -88]], p, 1.8, ph, 0.15);
+    traceLine(c, [[-37, -70], [-25, -70], [-20, -64]], p, 1.8, ph, 0.3);
+    traceLine(c, [[37, -70], [25, -70], [20, -64]], p, 1.8, ph, 0.3);
+    // Arms circuits
+    traceLine(c, [[-34, -22], [-48, -2 + happyLift * 0.3], [-48 + armSwing * 0.3, 34 + happyLift]], p, 1.9, ph, 0.45);
+    traceLine(c, [[34, -22], [48, -2 + happyLift * 0.3], [48 - armSwing * 0.3, 34 + happyLift]], p, 1.9, ph, 0.45);
+    // Legs circuits
+    traceLine(c, [[-18, 42], [-21, 78], [-20, 114]], p, 1.9, ph, 0.65);
+    traceLine(c, [[18, 42], [21, 78], [20, 114]], p, 1.9, ph, 0.65);
+
+    // ICONIC CENTRAL OPTIC RING EYE
+    const rx = mState === 'happy' ? 21 : 19;
+    const ry = blinking ? 2.5 : (mState === 'wink' ? 5.5 : (mState === 'happy' ? 15.5 : 13.5));
+    c.save();
+    c.translate(0, -68);
+    if (mState === 'dizzy') {
+      c.beginPath();
+      for (let t = 0; t < Math.PI * 4.5; t += 0.25) {
+        const r = t * 1.25;
+        const sx = Math.cos(t + sec * 10) * r;
+        const sy = Math.sin(t + sec * 10) * r * 0.72;
+        if (t === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+      }
+      neonStroke(c, 2.6, p);
+    } else {
+      c.beginPath();
+      c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      c.fillStyle = '#000000';
+      c.fill();
+      neonStroke(c, 4.6, p);
+      if (ry > 5) {
+        c.beginPath();
+        c.ellipse(0, 0, rx * 0.54, ry * 0.48, 0, 0, Math.PI * 2);
+        c.strokeStyle = p.soft;
+        c.lineWidth = 1.2;
+        c.stroke();
+        c.beginPath();
+        c.arc(Math.sin(sec * 1.2) * 2.5, 0, 2.8, 0, Math.PI * 2);
+        c.fillStyle = p.main;
+        c.fill();
+      }
+      if (evilMode) {
+        c.fillStyle = '#040605';
+        c.beginPath();
+        c.moveTo(-24, -18); c.lineTo(0, -6); c.lineTo(24, -18);
+        c.lineTo(24, -26); c.lineTo(-24, -26); c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(-21, -15); c.lineTo(0, -6); c.lineTo(21, -15);
+        neonStroke(c, 2.0, p);
+      }
+    }
+    c.restore();
+    c.restore();
+  }
+
+  // Draw target object that Ultra-T merges into & upgrades during tab transition!
+  function drawMorphObject(c, kind, cx, cy, r, prog, p) {
+    // prog 0..0.45: Ultra-T leaps & melts into liquid nanotech stream toward object
+    // prog 0.45..0.82: Nanotech wraps the object, coats it in glowing green circuits & upgrades its shape!
+    // prog 0.82..1.0: Energy pulse ring expands and fades cleanly into the tab!
+    c.save();
+    const wrap = Math.max(0, Math.min(1, (prog - 0.32) / 0.45));
+    const upgraded = Math.max(0, Math.min(1, (prog - 0.62) / 0.25));
+    const fadeOut = prog > 0.80 ? 1 - (prog - 0.80) / 0.20 : 1;
+    c.globalAlpha = Math.max(0, Math.min(1, fadeOut));
+
+    // Dark AMOLED scrim behind morph object
+    c.fillStyle = `rgba(0,0,0,${0.72 * fadeOut})`;
+    c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+
+    // Phase 1: Ultra-T liquid nanotech swoop into the target box/object
+    if (prog < 0.52) {
+      const u = prog / 0.52;
+      const ease = u * u * (3 - 2 * u);
+      const startX = cx - r * 1.65;
+      const startY = cy - r * 0.9;
+      const curX = startX + (cx - startX) * ease;
+      const curY = startY + (cy - startY) * ease;
+      const stretchX = 1 + Math.sin(u * Math.PI) * 0.65;
+      const stretchY = 1 - Math.sin(u * Math.PI) * 0.35;
+
+      // Liquid nanotech trail ribbons
+      for (let k = -1; k <= 1; k++) {
+        c.beginPath();
+        c.moveTo(startX, startY + k * 14);
+        c.quadraticCurveTo((startX + curX) * 0.5, curY + k * 24, curX, curY + k * 8);
+        neonStroke(c, 3.2 * (1 - u * 0.5), p);
+      }
+      // Shrinking diving Ultra-T silhouette
+      c.save();
+      c.translate(curX, curY);
+      c.scale((1 - ease * 0.65) * stretchX, (1 - ease * 0.65) * stretchY);
+      drawFullBody(c, 0, 0, 0.55, prog * 4, p, 'happy', false);
+      c.restore();
+    }
+
+    // Phase 2: Target Object (Box for Market, Relay for Tunnel, Core for Agents, Deck for More)
+    c.save();
+    c.translate(cx, cy);
+    const scalePop = 1 + upgraded * 0.16;
+    c.scale(scalePop, scalePop);
+
+    if (kind === 'market') {
+      // 3D Isometric Crate/Box -> Upgraded Cyber Market Vault!
+      const s = r * 0.72;
+      // Top face
+      c.beginPath();
+      c.moveTo(0, -s); c.lineTo(s, -s * 0.45); c.lineTo(0, s * 0.08); c.lineTo(-s, -s * 0.45);
+      c.closePath();
+      c.fillStyle = wrap > 0.2 ? '#040a06' : '#181c1a';
+      c.fill();
+      neonStroke(c, 2.4 + upgraded * 1.4, p);
+
+      // Left face
+      c.beginPath();
+      c.moveTo(-s, -s * 0.45); c.lineTo(0, s * 0.08); c.lineTo(0, s); c.lineTo(-s, s * 0.48);
+      c.closePath();
+      c.fillStyle = wrap > 0.2 ? '#020604' : '#101412';
+      c.fill();
+      neonStroke(c, 2.2 + upgraded * 1.2, p);
+
+      // Right face
+      c.beginPath();
+      c.moveTo(s, -s * 0.45); c.lineTo(0, s * 0.08); c.lineTo(0, s); c.lineTo(s, s * 0.48);
+      c.closePath();
+      c.fillStyle = wrap > 0.2 ? '#030805' : '#141816';
+      c.fill();
+      neonStroke(c, 2.2 + upgraded * 1.2, p);
+
+      // Circuit takeover veins across the crate faces + Ultra-T optic eye on front!
+      if (wrap > 0.05) {
+        traceLine(c, [[-s * 0.7, -s * 0.1], [-s * 0.35, s * 0.12], [-s * 0.35, s * 0.65]], p, 2.2, prog * 2, 0);
+        traceLine(c, [[s * 0.7, -s * 0.1], [s * 0.35, s * 0.12], [s * 0.35, s * 0.65]], p, 2.2, prog * 2, 0.2);
+        // Upgraded floating lid energy + optic ring eye on top
+        c.beginPath();
+        c.ellipse(0, -s * 0.46, s * 0.34 * wrap, s * 0.18 * wrap, 0, 0, Math.PI * 2);
+        c.fillStyle = '#000';
+        c.fill();
+        neonStroke(c, 3.2, p);
+      }
+      if (upgraded > 0.1) {
+        // Upgraded cyber wings/fins pop out of the box!
+        c.beginPath();
+        c.moveTo(-s, -s * 0.15); c.lineTo(-s - 20 * upgraded, -s * 0.35); c.lineTo(-s - 14 * upgraded, s * 0.2); c.lineTo(-s, s * 0.25);
+        c.moveTo(s, -s * 0.15); c.lineTo(s + 20 * upgraded, -s * 0.35); c.lineTo(s + 14 * upgraded, s * 0.2); c.lineTo(s, s * 0.25);
+        neonStroke(c, 2.4, p);
+      }
+    } else if (kind === 'tunnel') {
+      // Relay Satellite -> Upgraded IPv6 Beacon
+      const s = r * 0.75;
+      c.beginPath();
+      c.arc(0, 0, s * 0.45, 0, Math.PI * 2);
+      c.fillStyle = '#030805';
+      c.fill();
+      neonStroke(c, 3.2, p);
+      for (let ring = 1; ring <= 2; ring++) {
+        c.beginPath();
+        c.arc(0, 0, s * (0.45 + ring * 0.28 * (0.4 + wrap * 0.8)), -Math.PI * 0.75, -Math.PI * 0.25);
+        neonStroke(c, 2.4, p);
+        c.beginPath();
+        c.arc(0, 0, s * (0.45 + ring * 0.28 * (0.4 + wrap * 0.8)), Math.PI * 0.25, Math.PI * 0.75);
+        neonStroke(c, 2.4, p);
+      }
+      c.beginPath();
+      c.ellipse(0, 0, 18 * wrap, 12 * wrap, 0, 0, Math.PI * 2);
+      neonStroke(c, 3.4, p);
+    } else if (kind === 'agents') {
+      // CPU Chip -> Upgraded Neural Core
+      const s = r * 0.62;
+      c.fillStyle = '#030805';
+      c.fillRect(-s, -s, s * 2, s * 2);
+      c.strokeRect(-s, -s, s * 2, s * 2);
+      c.beginPath();
+      c.rect(-s, -s, s * 2, s * 2);
+      neonStroke(c, 2.8, p);
+      // Pins extending when upgraded
+      for (let i = -2; i <= 2; i++) {
+        const o = i * (s * 0.36);
+        const len = 14 + upgraded * 12;
+        c.beginPath();
+        c.moveTo(o, -s); c.lineTo(o, -s - len);
+        c.moveTo(o, s); c.lineTo(o, s + len);
+        c.moveTo(-s, o); c.lineTo(-s - len, o);
+        c.moveTo(s, o); c.lineTo(s + len, o);
+        neonStroke(c, 2.0, p);
+      }
+      c.beginPath();
+      c.ellipse(0, 0, s * 0.52 * wrap, s * 0.36 * wrap, 0, 0, Math.PI * 2);
+      neonStroke(c, 3.6, p);
+    } else {
+      // More / Home: Hex nanotech portal & Ultra-T upgrade surge
+      const s = r * 0.72;
+      c.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i + prog * 1.4;
+        const hx = Math.cos(a) * s;
+        const hy = Math.sin(a) * s;
+        if (i === 0) c.moveTo(hx, hy); else c.lineTo(hx, hy);
+      }
+      c.closePath();
+      c.fillStyle = '#030805';
+      c.fill();
+      neonStroke(c, 3.0, p);
+      c.beginPath();
+      c.ellipse(0, 0, 24 * wrap, 16 * wrap, 0, 0, Math.PI * 2);
+      neonStroke(c, 3.8, p);
+    }
+    c.restore();
+
+    // Expanding upgrade shockwave ring
+    if (upgraded > 0) {
+      c.beginPath();
+      c.arc(cx, cy, r * (0.7 + upgraded * 1.6), 0, Math.PI * 2);
+      c.strokeStyle = p.main;
+      c.globalAlpha = Math.max(0, (1 - upgraded) * 0.85);
+      c.lineWidth = 3;
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (document.hidden) return;
+
+    if (moodUntil && now >= moodUntil) setMood('idle');
+    if (now >= nextBlink) {
+      blinkUntil = now + 130;
+      nextBlink = now + 2600 + Math.random() * 2600;
+    }
+
+    const p = pal();
+
+    // 1) Render morph transition overlay at full 60fps when active
+    if (morphActive && morphCanvas && mctx) {
+      const prog = Math.min(1, (now - morphStart) / MORPH_MS);
+      const w = morphCanvas.width;
+      const h = morphCanvas.height;
+      mctx.clearRect(0, 0, w, h);
+      drawMorphObject(mctx, morphTab, w * 0.5, h * 0.46, Math.min(w, h) * 0.19, prog, p);
+      if (prog >= 1) {
+        morphActive = false;
+        morphCanvas.hidden = true;
+        mctx.clearRect(0, 0, w, h);
+      }
+    }
+
+    // 2) Render full-body Ultra-T hero (throttled cleanly to ~30fps on mobile for zero scroll jank)
+    if (ctx && heroVisible && now - lastFrame >= 32) {
+      lastFrame = now;
+      ctx.clearRect(0, 0, 260, 300);
+      drawFullBody(ctx, 130, 152, 1.08, now / 1000, p, mood, now < blinkUntil && mood === 'idle');
+    }
   }
 
   function applyColor(key, persist = false) {
@@ -84,14 +500,14 @@ const ultrat = (() => {
       audioCtx ??= new AudioContext();
       await audioCtx.resume();
       const t = audioCtx.currentTime;
-      const tone = (type, f1, f2, off, dur, amp = 0.05) => {
+      const tone = (type, f1, f2, off, dur, amp = 0.045) => {
         const o = audioCtx.createOscillator();
         const g = audioCtx.createGain();
         o.type = type;
         o.frequency.setValueAtTime(f1, t + off);
         o.frequency.exponentialRampToValueAtTime(f2, t + off + dur);
         g.gain.setValueAtTime(0.0001, t + off);
-        g.gain.exponentialRampToValueAtTime(amp, t + off + Math.min(0.018, dur * 0.25));
+        g.gain.exponentialRampToValueAtTime(amp, t + off + 0.015);
         g.gain.exponentialRampToValueAtTime(0.0001, t + off + dur);
         o.connect(g).connect(audioCtx.destination);
         o.onended = () => { o.disconnect(); g.disconnect(); };
@@ -99,19 +515,17 @@ const ultrat = (() => {
         o.stop(t + off + dur + 0.02);
       };
       if (kind === 'upgrade') {
-        tone('triangle', 320, 640, 0.00, 0.09, 0.055);
-        tone('sine', 640, 1280, 0.08, 0.14, 0.05);
+        tone('triangle', 280, 560, 0.00, 0.09, 0.05);
+        tone('sine', 560, 1180, 0.08, 0.14, 0.045);
       } else if (kind === 'glitch') {
-        tone('sawtooth', 420, 180, 0.00, 0.11, 0.045);
-        tone('square', 240, 520, 0.09, 0.09, 0.035);
+        tone('sawtooth', 400, 170, 0.00, 0.10, 0.04);
       } else {
-        tone('sine', 480, 920, 0.00, 0.08, 0.05);
-        tone('triangle', 920, 660, 0.07, 0.09, 0.04);
+        tone('sine', 460, 880, 0.00, 0.07, 0.04);
       }
     } catch {}
   }
 
-  function showBubble(text, ms = 3200) {
+  function showBubble(text, ms = 2800) {
     if (!bubbleEl || !text) return;
     bubbleEl.textContent = text;
     bubbleEl.hidden = false;
@@ -120,7 +534,7 @@ const ultrat = (() => {
   }
 
   function say(text, opts = {}) {
-    const { mood: m = 'happy', sound = 'chirp', force = false, duration = 3200 } = opts;
+    const { mood: m = 'happy', sound = 'chirp', force = false, duration = 2800 } = opts;
     if (isReduced() && !force) return false;
     const now = performance.now();
     if (!force && now - lastSpeak < 2600) return false;
@@ -131,194 +545,27 @@ const ultrat = (() => {
     return true;
   }
 
-  function drawTrace(c, pts, pal, phase, offset) {
-    c.beginPath();
-    pts.forEach(([x, y], i) => { if (i === 0) c.moveTo(x, y); else c.lineTo(x, y); });
-    c.strokeStyle = pal.main;
-    c.lineWidth = 3.2;
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    c.shadowColor = pal.main;
-    c.shadowBlur = 7;
-    c.stroke();
-
-    const segs = pts.length - 1;
-    if (segs <= 0) return;
-    const t = ((phase + offset) % 1 + 1) % 1;
-    const scaled = t * segs;
-    const idx = Math.min(segs - 1, Math.floor(scaled));
-    const local = scaled - idx;
-    const [x1, y1] = pts[idx];
-    const [x2, y2] = pts[idx + 1];
-    const px = x1 + (x2 - x1) * local;
-    const py = y1 + (y2 - y1) * local;
-    c.beginPath();
-    c.arc(px, py, 2.8, 0, Math.PI * 2);
-    c.fillStyle = pal.soft;
-    c.shadowBlur = 12;
-    c.fill();
+  function morphTo(tab) {
+    if (!morphCanvas || !mctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.round(window.innerWidth * dpr);
+    const h = Math.round(window.innerHeight * dpr);
+    if (morphCanvas.width !== w || morphCanvas.height !== h) {
+      morphCanvas.width = w;
+      morphCanvas.height = h;
+    }
+    morphTab = tab;
+    morphStart = performance.now();
+    morphActive = true;
+    morphCanvas.hidden = false;
+    setMood('happy');
+    void playSound('upgrade');
   }
 
-  function render(now) {
-    rafId = requestAnimationFrame(render);
-    if (!ctx || document.hidden) return;
-
-    if (moodUntil && now >= moodUntil) setMood('idle');
-    if (now >= nextBlink) {
-      blinkUntil = now + 135;
-      nextBlink = now + 2600 + Math.random() * 2800;
-    }
-
-    const pal = activePalette();
-    const w = 240, h = 240;
-    const sec = now / 1000;
-    const bob = Math.sin(sec * 2.4) * (mood === 'happy' ? 5.5 : 3.0);
-    const wobble = mood === 'dizzy' ? Math.sin(sec * 18) * 0.08 : (mood === 'alert' ? (Math.random() - 0.5) * 0.04 : 0);
-    const pulse = 0.5 + 0.5 * Math.sin(sec * 3.6);
-
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    ctx.translate(w / 2, h / 2 + bob);
-    ctx.rotate(wobble);
-
-    // Subtle ambient aura
-    const aura = ctx.createRadialGradient(0, -10, 12, 0, -10, 108);
-    aura.addColorStop(0, pal.main + '33');
-    aura.addColorStop(0.65, pal.dim + '14');
-    aura.addColorStop(1, '#00000000');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(0, -10, 108, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Orbiting radar ticks when thinking or evil
-    if (mood === 'thinking' || evilMode) {
-      ctx.save();
-      ctx.rotate(sec * (evilMode ? -1.4 : 2.6));
-      ctx.strokeStyle = pal.main + '66';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([12, 16]);
-      ctx.beginPath();
-      ctx.arc(0, -14, 86, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Ultra-T Silhouette (AMOLED pure liquid black + neon outline)
-    ctx.beginPath();
-    ctx.moveTo(-78, 108);
-    ctx.bezierCurveTo(-76, 56, -54, 30, -24, 24);
-    ctx.lineTo(-24, 14);
-    ctx.bezierCurveTo(-50, 2, -62, -24, -58, -50);
-    ctx.bezierCurveTo(-54, -84, -30, -100, 0, -100);
-    ctx.bezierCurveTo(30, -100, 54, -84, 58, -50);
-    ctx.bezierCurveTo(62, -24, 50, 2, 24, 14);
-    ctx.lineTo(24, 24);
-    ctx.bezierCurveTo(54, 30, 76, 56, 78, 108);
-    ctx.closePath();
-    ctx.fillStyle = '#030504';
-    ctx.fill();
-    ctx.strokeStyle = pal.main;
-    ctx.lineWidth = 3.2;
-    ctx.shadowColor = pal.main;
-    ctx.shadowBlur = 10 + pulse * 6;
-    ctx.stroke();
-
-    // Circuit Traces with live flowing packets
-    const phase = sec * (mood === 'happy' ? 0.9 : mood === 'thinking' ? 1.2 : 0.42);
-    drawTrace(ctx, [[0, -98], [0, -68]], pal, phase, 0.0);
-    drawTrace(ctx, [[-30, -90], [-18, -72], [-18, -62]], pal, phase, 0.18);
-    drawTrace(ctx, [[30, -90], [18, -72], [18, -62]], pal, phase, 0.18);
-    drawTrace(ctx, [[-56, -48], [-38, -48], [-28, -38]], pal, phase, 0.35);
-    drawTrace(ctx, [[56, -48], [38, -48], [28, -38]], pal, phase, 0.35);
-    drawTrace(ctx, [[-54, -20], [-36, -20], [-24, -8], [-24, 10]], pal, phase, 0.55);
-    drawTrace(ctx, [[54, -20], [36, -20], [24, -8], [24, 10]], pal, phase, 0.55);
-    drawTrace(ctx, [[0, -6], [0, 38]], pal, phase, 0.72);
-    drawTrace(ctx, [[-14, 14], [-14, 34], [-38, 56], [-38, 102]], pal, phase, 0.85);
-    drawTrace(ctx, [[14, 14], [14, 34], [38, 56], [38, 102]], pal, phase, 0.85);
-    drawTrace(ctx, [[-64, 68], [-42, 68], [-26, 82], [26, 82], [42, 68], [64, 68]], pal, phase, 0.48);
-
-    // Chest Hex Core
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i - Math.PI / 6;
-      const hx = Math.cos(a) * 14;
-      const hy = 58 + Math.sin(a) * 14;
-      if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
-    }
-    ctx.closePath();
-    ctx.fillStyle = '#000000';
-    ctx.fill();
-    ctx.strokeStyle = pal.main;
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
-
-    // Central Optic Ring Eye (Iconic Ultra-T Face)
-    const blinking = now < blinkUntil && mood === 'idle';
-    const eyeRx = mood === 'happy' ? 30 : 27;
-    const eyeRy = blinking ? 3.5 : (mood === 'wink' ? 8 : (mood === 'happy' ? 22 : 19));
-
-    ctx.save();
-    ctx.translate(0, -37);
-    ctx.shadowColor = pal.main;
-    ctx.shadowBlur = 16 + pulse * 8;
-
-    if (mood === 'dizzy') {
-      ctx.strokeStyle = pal.main;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      for (let t = 0; t < Math.PI * 5; t += 0.2) {
-        const r = t * 1.7;
-        const sx = Math.cos(t + sec * 10) * r;
-        const sy = Math.sin(t + sec * 10) * r * 0.72;
-        if (t === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-      }
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, eyeRx, eyeRy, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#000000';
-      ctx.fill();
-      ctx.strokeStyle = pal.main;
-      ctx.lineWidth = 7.5;
-      ctx.stroke();
-
-      if (eyeRy > 7) {
-        ctx.beginPath();
-        ctx.ellipse(0, 0, eyeRx * 0.56, eyeRy * 0.5, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = pal.soft;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        const px = Math.sin(sec * 1.1) * 3.5;
-        ctx.beginPath();
-        ctx.arc(px, 0, mood === 'happy' ? 5.2 : 3.8, 0, Math.PI * 2);
-        ctx.fillStyle = pal.main;
-        ctx.fill();
-      }
-
-      // Overclock / Evil angled brow slash
-      if (evilMode) {
-        ctx.fillStyle = '#030504';
-        ctx.beginPath();
-        ctx.moveTo(-34, -26);
-        ctx.lineTo(0, -10);
-        ctx.lineTo(34, -26);
-        ctx.lineTo(34, -36);
-        ctx.lineTo(-34, -36);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = pal.main;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(-30, -21);
-        ctx.lineTo(0, -10);
-        ctx.lineTo(30, -21);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-    ctx.restore();
+  if (canvas && 'IntersectionObserver' in window) {
+    new IntersectionObserver(entries => {
+      heroVisible = Boolean(entries[0]?.isIntersecting);
+    }, { threshold: 0.02 }).observe(canvas);
   }
 
   if (colorSel) {
@@ -329,7 +576,7 @@ const ultrat = (() => {
     applyColor(colorKey, false);
     colorSel.addEventListener('change', () => {
       applyColor(colorSel.value, true);
-      say('Paleta do Ultra-T atualizada.', { mood: 'happy', sound: 'upgrade', force: true });
+      say('Cor atualizada.', { mood: 'happy', sound: 'upgrade', force: true });
     });
   }
 
@@ -340,23 +587,14 @@ const ultrat = (() => {
       taps.push(now);
       if (taps.length >= 3) {
         taps = [];
-        say('Sobrecarga nos circuitos!', { mood: 'dizzy', sound: 'glitch', force: true, duration: 2400 });
+        say('Sobrecarga!', { mood: 'dizzy', sound: 'glitch', force: true, duration: 2200 });
       } else {
-        const line = PET_LINES[Math.floor(Math.random() * PET_LINES.length)];
-        say(line, { mood: 'wink', sound: 'chirp', force: true, duration: 2200 });
+        say(PET_LINES[Math.floor(Math.random() * PET_LINES.length)], { mood: 'wink', sound: 'chirp', force: true, duration: 2000 });
       }
     });
   }
 
-  if (canvas && ctx) {
-    rafId = requestAnimationFrame(render);
-  }
+  requestAnimationFrame(loop);
 
-  return {
-    react: setMood,
-    say,
-    setEvil,
-    applyColor,
-    play: playSound,
-  };
+  return { react: setMood, say, setEvil, applyColor, play: playSound, morphTo };
 })();

@@ -19,6 +19,7 @@
 </head>
 <body>
   <canvas id="bg-ascii-canvas" aria-hidden="true"></canvas>
+  <canvas id="ultrat-morph" aria-hidden="true" hidden></canvas>
 
   <div class="shell">
     <header class="topbar">
@@ -29,7 +30,7 @@
             <strong>Open<span>Zaz</span></strong>
             <span class="by-tag">by Zaz</span>
           </div>
-          <small id="top-sub">AMOLED · Termux Core</small>
+          <small id="top-sub">Termux</small>
         </div>
       </div>
       <div class="top-right">
@@ -59,7 +60,7 @@
 
           <div class="ut-col">
             <button type="button" id="pet" class="ut-stage" aria-label="Ultra-T">
-              <canvas id="ultrat-canvas" width="240" height="240"></canvas>
+              <canvas id="ultrat-canvas" width="260" height="300"></canvas>
             </button>
             <div class="ut-status">
               <span class="ut-dot"></span>
@@ -69,7 +70,7 @@
 
           <div class="core-col">
             <div class="core-head">
-              <span class="circuit-tag">ULTRA-T CORE</span>
+              <span class="circuit-tag">ULTRA-T</span>
               <span class="mono ver-tag" id="home-ver">v1.0.0</span>
             </div>
             <h1 id="home-greeting">OpenZaz</h1>
@@ -231,8 +232,8 @@
            ================================================================ -->
       <section class="page" data-page="tunnel">
         <div class="section-head">
-          <h1>Túnel &amp; OpenCode</h1>
-          <p>Route64 IPv6 [Infinite Termux] · OpenCode Web · Gateway</p>
+          <h1>Túnel</h1>
+          <p>Infinite Termux · OpenCode</p>
         </div>
 
         <article class="panel">
@@ -411,51 +412,49 @@
       <section class="page" data-page="more">
         <div id="more-hub-root">
           <div class="section-head">
-            <h1>Módulos</h1>
-            <p>Ferramentas extras, estúdio ASCII e configurações.</p>
+            <h1>Mais</h1>
           </div>
 
           <article class="panel overclock-card">
             <div class="row-between">
               <div>
-                <span class="kicker">MODO OVERCLOCK · ULTRA-T</span>
-                <h2 id="evil-banner-title">Desbloquear abas extras</h2>
+                <span class="kicker">OVERCLOCK · ULTRA-T</span>
+                <h2 id="evil-banner-title">Desbloquear extras</h2>
               </div>
               <label class="switch">
                 <input type="checkbox" id="chk-evil-toggle">
                 <span class="slider"></span>
               </label>
             </div>
-            <p class="muted" style="margin-top:4px">Ativa circuito crimson no Ultra-T e libera Scanner, Prompt Lab, Sources, Offsets, ImGui e Sites.</p>
           </article>
 
           <div class="hub-grid">
             <button type="button" class="hub-card" data-open-sub="scanner" data-evil-item="1">
-              <span class="hub-tag">OFFLINE</span><strong>Scanner</strong><small>Vírus e stealers</small>
+              <span class="hub-tag">OFFLINE</span><strong>Scanner</strong><small>Verificar arquivos</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="prompts" data-evil-item="1">
-              <span class="hub-tag">LAB</span><strong>Prompt Lab</strong><small>Gerador SSE</small>
+              <span class="hub-tag">LAB</span><strong>Prompts</strong><small>Gerador</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="sources" data-evil-item="1">
-              <span class="hub-tag">19</span><strong>Sources</strong><small>Bases e drivers</small>
+              <span class="hub-tag">19</span><strong>Sources</strong><small>Bases</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="offsets" data-evil-item="1">
-              <span class="hub-tag">14</span><strong>Offsets</strong><small>Jogos + Dump FF</small>
+              <span class="hub-tag">14</span><strong>Offsets</strong><small>Jogos e dump</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="imgui" data-evil-item="1">
-              <span class="hub-tag">GALERIA</span><strong>ImGui</strong><small>Menus com prévia</small>
+              <span class="hub-tag">34</span><strong>ImGui</strong><small>Menus</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="sites" data-evil-item="1">
-              <span class="hub-tag">LINKS</span><strong>Sites</strong><small>Ferramentas dev</small>
+              <span class="hub-tag">9</span><strong>Sites</strong><small>Links</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="ascii">
-              <span class="hub-tag">53</span><strong>ASCII Studio</strong><small>Fundo animado</small>
+              <span class="hub-tag">53</span><strong>ASCII</strong><small>Fundos</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="backups">
-              <span class="hub-tag">REVERT</span><strong>Backups</strong><small>Restaurar arquivos</small>
+              <span class="hub-tag">LOG</span><strong>Backups</strong><small>Restaurar</small>
             </button>
             <button type="button" class="hub-card span2" data-open-sub="settings">
-              <span class="hub-tag">BY ZAZ</span><strong>Configurações &amp; Sobre</strong><small>Temas AMOLED, Ultra-T, Wake-Lock</small>
+              <span class="hub-tag">ZAZ</span><strong>Config</strong><small>Ajustes</small>
             </button>
           </div>
         </div>
@@ -587,34 +586,33 @@
               <div class="row-gap">
                 <img class="zaz-emblem" src="assets/openzaz.svg" alt="OpenZaz">
                 <div>
-                  <span class="kicker">OPENZAZ · TERMUX</span>
-                  <h2>by Zaz</h2>
-                  <p class="muted">Painel mobile para OpenCode e Infinite Termux no Android.</p>
+                  <h2>OpenZaz</h2>
+                  <p class="muted">by Zaz</p>
                 </div>
               </div>
             </article>
 
             <article class="panel">
-              <h2>Aparência &amp; Sistema</h2>
+              <h2>Tema</h2>
               <div class="pills" id="theme-tabs" style="margin-top:8px">
-                <button type="button" data-theme-pick="amoled" aria-pressed="true">AMOLED Ultra-T</button>
-                <button type="button" data-theme-pick="stealth" aria-pressed="false">AMOLED Stealth</button>
+                <button type="button" data-theme-pick="amoled" aria-pressed="true">Preto</button>
+                <button type="button" data-theme-pick="stealth" aria-pressed="false">Stealth</button>
                 <button type="button" data-theme-pick="light" aria-pressed="false">Claro</button>
               </div>
               <div class="trow">
-                <div><strong>Reduzir falas do Ultra-T</strong><small>Só reage ao toque</small></div>
+                <div><strong>Reduzir falas do Ultra-T</strong></div>
                 <label class="switch"><input type="checkbox" id="chk-ut-reduced"><span class="slider"></span></label>
               </div>
               <div class="trow">
-                <div><strong>Silenciar áudio</strong><small>Sem efeitos sonoros</small></div>
+                <div><strong>Silenciar som</strong></div>
                 <label class="switch"><input type="checkbox" id="chk-ut-muted"><span class="slider"></span></label>
               </div>
               <div class="trow">
-                <div><strong>Auto-Hop no Gateway</strong><small>Troca lane IPv6 em 429/503</small></div>
+                <div><strong>Auto-Hop no Gateway</strong></div>
                 <label class="switch"><input type="checkbox" id="chk-auto-hop" checked><span class="slider"></span></label>
               </div>
               <div class="trow">
-                <div><strong>Termux Wake-Lock</strong><small>Mantém processo ativo</small></div>
+                <div><strong>Wake-Lock</strong></div>
                 <label class="switch"><input type="checkbox" id="chk-wakelock"><span class="slider"></span></label>
               </div>
             </article>
