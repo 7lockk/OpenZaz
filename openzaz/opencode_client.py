@@ -258,7 +258,7 @@ class OpenCodeClient:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
-    def sync_proxy(self) -> dict[str, Any]:
+    def sync_proxy(self, *, blocking: bool = False) -> dict[str, Any]:
         """Restart OpenCode service with updated HTTP_PROXY/HTTPS_PROXY when tunnel/proxy changes."""
         oc_bin = which_bin("opencode")
         if not oc_bin:
@@ -281,6 +281,9 @@ class OpenCodeClient:
                     msg = f"OpenCode ligado no proxy {proxy}" if proxy else "OpenCode em modo direto."
                     record_event("opencode", msg, "ok")
 
+        if blocking:
+            _restart()
+            return {"ok": True, "proxy": proxy}
         threading.Thread(target=_restart, daemon=True).start()
         return {"ok": True, "proxy": proxy}
 
@@ -499,6 +502,19 @@ class OpenCodeClient:
                             "error": str(st.get("error") or ""),
                         }
                     )
+            err_obj = m.get("error")
+            if err_obj:
+                if isinstance(err_obj, dict):
+                    err_txt = str(
+                        err_obj.get("message")
+                        or (err_obj.get("data") or {}).get("message")
+                        or err_obj.get("type")
+                        or json.dumps(err_obj, ensure_ascii=False)
+                    ).strip()
+                else:
+                    err_txt = str(err_obj).strip()
+                if err_txt:
+                    parts.append({"type": "error", "text": err_txt})
             return {
                 "id": str(m.get("id") or ""),
                 "role": "assistant",

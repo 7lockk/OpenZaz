@@ -21,6 +21,7 @@ from .adb_bridge import AdbBridge
 from .ascii_themes import ASCII_THEMES
 from .gateway import ComplexGateway
 from .infinite_bridge import InfiniteBridge
+from .limit_guard import LimitGuard
 from .marketplace import Marketplace
 from .opencode_client import OpenCodeClient
 from .proxy_pool import ProxyPool
@@ -53,6 +54,8 @@ class AppController:
         self.adb = AdbBridge()
         self.market = Marketplace()
         self.gateway = ComplexGateway(self.bridge)
+        self.guard = LimitGuard(self.bridge, self.chat)
+        self.guard.start()
         self.started_at = time.time()
 
     def state(self) -> dict[str, Any]:
@@ -65,6 +68,7 @@ class AppController:
             "adb": self.adb.status(),
             "proxies": self.proxies.status(),
             "gateway": self.gateway.status(),
+            "guard": self.guard.status(),
             "agents": agents_mod.status(),
             "events": recent_events(25),
             "quick_paths": quick_scan_paths(),
@@ -82,6 +86,10 @@ class AppController:
         return {"ok": True, "kind": kind, "path": str(path), "text": tail_file(path, max_lines=140) or "(vazio)"}
 
     def shutdown(self) -> None:
+        try:
+            self.guard.stop()
+        except Exception:
+            pass
         try:
             self.gateway.stop()
         except Exception:
@@ -143,6 +151,7 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     line = upstream.readline()
                     if not line:
                         break
+                    ctrl.guard.notify_sse_line(line)
                     self.wfile.write(line)
                     if line in (b"\n", b"\r\n"):
                         self.wfile.flush()
@@ -221,6 +230,8 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(prompts_mod.poll_job(q1("job_id", "")))
                 elif path == "/api/gateway/status":
                     self._send_json({"ok": True, "gateway": ctrl.gateway.status()})
+                elif path == "/api/guard/status":
+                    self._send_json({"ok": True, "guard": ctrl.guard.status()})
                 elif path == "/api/proxies":
                     self._send_json(ctrl.proxies.status())
                 elif path == "/api/adb/status":
@@ -264,7 +275,15 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                 elif path == "/api/tunnel/hop":
                     idx = body.get("index")
                     lane_idx = int(idx) if idx is not None and str(idx) != "" else None
-                    self._send_json(ctrl.bridge.hop_lane(lane_index=lane_idx, mark_previous_spent=bool(body.get("mark_spent", True)), verify=bool(body.get("verify", True))))
+                    prev_proxy = ctrl.bridge.active_proxy_url() or ""
+                    res = ctrl.bridge.hop_lane(
+                        lane_index=lane_idx,
+                        mark_previous_spent=bool(body.get("mark_spent", True)),
+                        verify=bool(body.get("verify", True)),
+                    )
+                    if res.get("ok") and (ctrl.bridge.active_proxy_url() or "") != prev_proxy:
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
                 elif path == "/api/tunnel/probe":
                     self._send_json(ctrl.bridge.probe_exit_ip())
                 elif path == "/api/tunnel/reset-spent":
@@ -289,6 +308,8 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(ctrl.gateway.stop())
                 elif path == "/api/gateway/test":
                     self._send_json(ctrl.gateway.test_upstream())
+                elif path == "/api/guard/reset":
+                    self._send_json(ctrl.guard.reset_breather())
                 elif path == "/api/market/install":
                     self._send_json(ctrl.market.start_install(body.get("ids") or []))
                 elif path == "/api/market/cancel":

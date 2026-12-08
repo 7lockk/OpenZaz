@@ -713,6 +713,16 @@ class InfiniteBridge:
                 checks.append({"name": "WireGuard tunnel.conf", "ok": p.returncode == 0, "detail": "válido" if p.returncode == 0 else (p.stderr or p.stdout).strip()[:120]})
             except Exception as exc:
                 checks.append({"name": "WireGuard tunnel.conf", "ok": False, "detail": str(exc)})
+            try:
+                conf_txt = Path(prof["tunnel_conf"]).read_text(encoding="utf-8", errors="replace")
+                has_dns = bool(re.search(r"^\s*DNS\s*=\s*\S+", conf_txt, re.IGNORECASE | re.MULTILINE))
+                checks.append({
+                    "name": "DNS no tunnel.conf",
+                    "ok": has_dns,
+                    "detail": "ok" if has_dns else "sem linha DNS= (pode causar timeout/502 em IPv6-only)",
+                })
+            except OSError:
+                pass
         return {"ok": True, "all_ok": all(c["ok"] for c in checks), "checks": checks, "current_lane": rs["current_lane"], "spent_count": len(rs["spent"])}
 
     def snapshot(self) -> dict[str, Any]:

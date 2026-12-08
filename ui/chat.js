@@ -318,6 +318,8 @@
             inner.push(`<details class="chat-details"><summary><span>Raciocínio</span></summary><pre>${esc(p.text)}</pre></details>`);
           } else if (p.type === 'tool') {
             inner.push(renderToolBlock(p));
+          } else if (p.type === 'error' && p.text) {
+            inner.push(`<div class="chat-md" style="color:var(--bad);border:1px solid rgba(255,95,95,.32);background:rgba(255,95,95,.08);padding:8px 10px;border-radius:10px;margin-top:6px"><strong>Erro:</strong> ${esc(p.text)}</div>`);
           } else if (p.type === 'text' && p.text) {
             inner.push(`<div class="chat-md">${renderMarkdown(p.text)}</div>`);
           }
@@ -618,7 +620,10 @@
         }
       } catch {}
       if (type === 'session.execution.failed') {
-        notify(p.error || 'Execução encerrada com erro.', true);
+        const errTxt = typeof p.error === 'string'
+          ? p.error
+          : (p.error?.message || p.error?.data?.message || p.error?.type || p.message || 'Execução encerrada com erro.');
+        notify(errTxt, true);
       }
     } else if (type === 'session.renamed') {
       const found = chatState.sessions.find(s => s.id === sid);

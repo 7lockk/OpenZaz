@@ -62,6 +62,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "opencode_web_port": 4096,
     "gateway_port": 4199,
     "auto_hop_on_limit": True,
+    "auto_resume_on_limit": True,
     "wakelock_enabled": False,
     "home_ascii_bg": "none",
     "home_ascii_glyphs": "ascii",

@@ -17,6 +17,7 @@ from .paths import APP_DATA_DIR, atomic_write_json, ensure_app_dirs, record_even
 
 POOL_FILE = APP_DATA_DIR / "proxy_pool.json"
 USER_AGENT = "OpenZaz/1.0"
+BURNT_COOLDOWN_SECONDS = 15 * 60
 
 BR_SOURCES: tuple[tuple[str, str, str], ...] = (
     ("ProxyScrape BR", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=10000&country=BR&ssl=all&anonymity=all", "text"),
@@ -163,23 +164,46 @@ class ProxyPool:
         return str(cur["url"]) if cur else None
 
     def rotate(self, mark_fail: bool = False) -> dict[str, Any]:
+        now = int(time.time())
         with self._lock:
             if not self._items:
                 return {"ok": False, "error": "Pool vazio. Toque em Buscar Proxies primeiro."}
-            if mark_fail and len(self._items) > 1:
-                cur = self._items[self._index % len(self._items)]
+            n = len(self._items)
+            cur_idx = self._index % n
+            if mark_fail:
+                cur = self._items[cur_idx]
                 cur["fails"] = int(cur.get("fails") or 0) + 1
-            self._index = (self._index + 1) % len(self._items)
+                cur["burnt_until"] = now + BURNT_COOLDOWN_SECONDS
+
+            # Prefer the next proxy whose burnt cooldown has expired.
+            next_idx: int | None = None
+            for step in range(1, n + 1):
+                cand_idx = (cur_idx + step) % n
+                if int(self._items[cand_idx].get("burnt_until") or 0) <= now:
+                    next_idx = cand_idx
+                    break
+            all_burnt = next_idx is None
+            if next_idx is None:
+                # Every proxy is in cooldown: pick the one closest to recovering (excluding current if n > 1).
+                order = sorted(
+                    range(n),
+                    key=lambda i: (1 if (n > 1 and i == cur_idx) else 0, int(self._items[i].get("burnt_until") or 0)),
+                )
+                next_idx = order[0]
+
+            self._index = next_idx
             self._hops += 1
             chosen = dict(self._items[self._index])
         self._save()
-        record_event("proxy", f"Proxy #{self._index}: {chosen['addr']} ({chosen['ms']}ms)", "ok")
+        note = " (todos em cooldown)" if all_burnt else ""
+        record_event("proxy", f"Proxy #{self._index}: {chosen['addr']} ({chosen['ms']}ms){note}", "ok")
         return {
             "ok": True,
             "index": self._index,
             "proxy": chosen,
             "hops": self._hops,
-            "message": f"Proxy #{self._index}: {chosen['addr']} ({chosen['ms']}ms)",
+            "all_burnt": all_burnt,
+            "message": f"Proxy #{self._index}: {chosen['addr']} ({chosen['ms']}ms){note}",
         }
 
     def select(self, addr: str) -> dict[str, Any]:
@@ -287,11 +311,14 @@ class ProxyPool:
         return {"ok": True, "message": "Busca interrompida."}
 
     def status(self) -> dict[str, Any]:
+        now = int(time.time())
         with self._lock:
             cur = self._items[self._index % len(self._items)] if self._items else None
+            burnt = sum(1 for it in self._items if int(it.get("burnt_until") or 0) > now)
             return {
                 "ok": True,
                 "count": len(self._items),
+                "burnt": burnt,
                 "index": self._index if self._items else -1,
                 "hops": self._hops,
                 "active": dict(cur) if cur else None,
