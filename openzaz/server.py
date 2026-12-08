@@ -1,0 +1,285 @@
+# openzaz/openzaz/server.py
+# Python 3.11+ / server.py / Termux Android ARM64 / OpenZaz [by Zaz]
+from __future__ import annotations
+
+import json
+import mimetypes
+import signal
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from . import APP_NAME, AUTHOR, DEFAULT_HOST, DEFAULT_PORT, VERSION
+from . import agents as agents_mod
+from . import backups as backups_mod
+from . import prompts as prompts_mod
+from . import scanner as scanner_mod
+from . import usage as usage_mod
+from .ascii_themes import ASCII_THEMES
+from .gateway import ComplexGateway
+from .infinite_bridge import InfiniteBridge
+from .marketplace import Marketplace
+from .paths import (
+    APP_LOG,
+    GATEWAY_LOG,
+    INFINITE_DATA_DIR,
+    OPENCODE_WEB_LOG,
+    UI_DIR,
+    ensure_app_dirs,
+    load_settings,
+    quick_scan_paths,
+    recent_events,
+    record_event,
+    save_settings,
+    tail_file,
+)
+
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+
+class AppController:
+    def __init__(self) -> None:
+        ensure_app_dirs()
+        self.bridge = InfiniteBridge()
+        self.market = Marketplace()
+        self.gateway = ComplexGateway(self.bridge)
+        self.started_at = time.time()
+
+    def state(self) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "app": {"name": APP_NAME, "author": AUTHOR, "version": VERSION, "uptime_s": int(time.time() - self.started_at)},
+            "settings": load_settings(),
+            "infinite": self.bridge.snapshot(),
+            "gateway": self.gateway.status(),
+            "agents": agents_mod.status(),
+            "events": recent_events(25),
+            "quick_paths": quick_scan_paths(),
+        }
+
+    def logs(self, kind: str) -> dict[str, Any]:
+        mapping = {
+            "route": INFINITE_DATA_DIR / "route.log",
+            "tunnel": INFINITE_DATA_DIR / "tunnel.log",
+            "gateway": GATEWAY_LOG,
+            "opencode": OPENCODE_WEB_LOG,
+            "app": APP_LOG,
+        }
+        path = mapping.get((kind or "route").lower(), INFINITE_DATA_DIR / "route.log")
+        return {"ok": True, "kind": kind, "path": str(path), "text": tail_file(path, max_lines=140) or "(vazio)"}
+
+    def shutdown(self) -> None:
+        try:
+            self.gateway.stop()
+        except Exception:
+            pass
+        try:
+            self.bridge.shutdown()
+        except Exception:
+            pass
+
+
+def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[ThreadingHTTPServer, AppController]:
+    ctrl = AppController()
+    ui_root = UI_DIR.resolve()
+
+    class _Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def _send_bytes(self, code: int, data: bytes, ctype: str, cache: str = "no-store") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", cache)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _send_json(self, obj: Any, code: int = 200) -> None:
+            self._send_bytes(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+        def _read_json(self) -> dict[str, Any]:
+            n = min(int(self.headers.get("Content-Length") or "0"), 2 * 1024 * 1024)
+            if n <= 0:
+                return {}
+            try:
+                data = json.loads(self.rfile.read(n).decode("utf-8"))
+                return data if isinstance(data, dict) else {}
+            except ValueError:
+                return {}
+
+        def _serve_static(self, rel_path: str) -> None:
+            clean = urllib.parse.unquote(rel_path).lstrip("/") or "index.html"
+            target = (ui_root / clean).resolve()
+            if not str(target).startswith(str(ui_root)) or not target.is_file():
+                self._send_bytes(404, b"Not found", "text/plain; charset=utf-8")
+                return
+            ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+            if ctype.startswith(("text/", "application/javascript", "application/json")):
+                ctype = f"{ctype}; charset=utf-8"
+            cache = "public, max-age=3600" if "/assets/" in f"/{clean}" else "no-cache"
+            self._send_bytes(200, target.read_bytes(), ctype, cache=cache)
+
+        def do_GET(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+            q1 = lambda k, d="": (qs.get(k, [d])[0] or d)
+
+            if not path.startswith("/api/"):
+                self._serve_static(path)
+                return
+
+            try:
+                if path == "/api/state":
+                    self._send_json(ctrl.state())
+                elif path == "/api/usage":
+                    self._send_json(usage_mod.get_usage(force=q1("force") == "1"))
+                elif path == "/api/lanes":
+                    prof, rs = ctrl.bridge.profile(), ctrl.bridge.route_state()
+                    st_map = ctrl.bridge.lane_status_map()["results"]
+                    spent = set(rs["spent"])
+                    rows = [{"index": i, "address": l, "current": l == rs["current_lane"], "spent": l in spent, "ms": int(st_map.get(l, {}).get("ms") or 0), "ok": st_map.get(l, {}).get("ok")} for i, l in enumerate(prof["lanes"])]
+                    self._send_json({"ok": True, "prefix": prof["prefix"], "total": len(rows), "spent": len(spent), "lanes": rows})
+                elif path == "/api/lanes/test":
+                    self._send_json({"ok": True, "job": ctrl.bridge.lane_test_status()})
+                elif path == "/api/doctor":
+                    self._send_json(ctrl.bridge.doctor())
+                elif path == "/api/models":
+                    self._send_json(ctrl.bridge.list_opencode_models())
+                elif path == "/api/logs":
+                    self._send_json(ctrl.logs(q1("kind", "route")))
+                elif path == "/api/market/catalog":
+                    self._send_json(ctrl.market.catalog(kind=q1("kind", "all"), query=q1("q", ""), installed_only=q1("installed") == "1", offset=int(q1("offset", "0") or 0), limit=int(q1("limit", "60") or 60)))
+                elif path == "/api/market/detail":
+                    self._send_json(ctrl.market.detail(q1("id", "")))
+                elif path == "/api/market/job":
+                    self._send_json({"ok": True, "job": ctrl.market.job_status()})
+                elif path == "/api/agents/list":
+                    self._send_json(agents_mod.list_presets())
+                elif path == "/api/agents/detail":
+                    self._send_json(agents_mod.get_preset(q1("slug", "")))
+                elif path == "/api/agents/current":
+                    self._send_json(agents_mod.read_current_agent(q1("which", "infinite")))
+                elif path == "/api/backups":
+                    self._send_json(backups_mod.list_backups())
+                elif path == "/api/ascii/themes":
+                    self._send_json({"ok": True, "themes": ASCII_THEMES})
+                elif path == "/api/prompts/health":
+                    self._send_json(prompts_mod.health())
+                elif path == "/api/prompts/poll":
+                    self._send_json(prompts_mod.poll_job(q1("job_id", "")))
+                elif path == "/api/gateway/status":
+                    self._send_json({"ok": True, "gateway": ctrl.gateway.status()})
+                else:
+                    self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, code=500)
+
+        def do_POST(self) -> None:
+            path = urllib.parse.urlparse(self.path).path
+            body = self._read_json()
+            try:
+                if path == "/api/settings":
+                    self._send_json({"ok": True, "settings": save_settings(body)})
+                elif path == "/api/tunnel/start":
+                    self._send_json(ctrl.bridge.start_tunnel(lane=body.get("lane")))
+                elif path == "/api/tunnel/stop":
+                    self._send_json(ctrl.bridge.stop_tunnel())
+                elif path == "/api/tunnel/hop":
+                    idx = body.get("index")
+                    lane_idx = int(idx) if idx is not None and str(idx) != "" else None
+                    self._send_json(ctrl.bridge.hop_lane(lane_index=lane_idx, mark_previous_spent=bool(body.get("mark_spent", True)), verify=bool(body.get("verify", True))))
+                elif path == "/api/tunnel/probe":
+                    self._send_json(ctrl.bridge.probe_exit_ip())
+                elif path == "/api/tunnel/reset-spent":
+                    self._send_json(ctrl.bridge.reset_spent_lanes())
+                elif path == "/api/lanes/test":
+                    self._send_json(ctrl.bridge.start_lane_test(limit=int(body.get("limit") or 5)))
+                elif path == "/api/opencode/start":
+                    self._send_json(ctrl.bridge.start_opencode_web(port=body.get("port"), profile=body.get("profile")))
+                elif path == "/api/opencode/stop":
+                    self._send_json(ctrl.bridge.stop_opencode_web())
+                elif path == "/api/wakelock":
+                    self._send_json(ctrl.bridge.set_wakelock(bool(body.get("enabled"))))
+                elif path == "/api/open-url":
+                    self._send_json(ctrl.bridge.open_url(str(body.get("url") or "")))
+                elif path == "/api/gateway/start":
+                    self._send_json(ctrl.gateway.start(port=body.get("port")))
+                elif path == "/api/gateway/stop":
+                    self._send_json(ctrl.gateway.stop())
+                elif path == "/api/gateway/test":
+                    self._send_json(ctrl.gateway.test_upstream())
+                elif path == "/api/market/install":
+                    self._send_json(ctrl.market.start_install(body.get("ids") or []))
+                elif path == "/api/market/cancel":
+                    self._send_json(ctrl.market.cancel_install())
+                elif path == "/api/market/uninstall":
+                    self._send_json(ctrl.market.uninstall_skill(str(body.get("id") or "")))
+                elif path == "/api/market/mcp/save":
+                    self._send_json(ctrl.market.save_mcp(str(body.get("id") or ""), body.get("command") or [], body.get("environment") or {}, bool(body.get("enabled", True))))
+                elif path == "/api/market/mcp/test":
+                    self._send_json(ctrl.market.test_mcp(str(body.get("id") or "")))
+                elif path == "/api/agents/apply":
+                    self._send_json(agents_mod.apply_preset(slug=str(body.get("slug") or ""), body=str(body.get("body") or ""), title=str(body.get("title") or ""), target=str(body.get("target") or "both"), project_path=str(body.get("project_path") or "")))
+                elif path == "/api/agents/custom/save":
+                    self._send_json(agents_mod.save_custom_preset(title=str(body.get("title") or ""), body=str(body.get("body") or ""), models=body.get("models")))
+                elif path == "/api/agents/custom/delete":
+                    self._send_json(agents_mod.delete_custom_preset(str(body.get("slug") or "")))
+                elif path == "/api/backups/restore":
+                    self._send_json(backups_mod.restore_backup(str(body.get("id") or "")))
+                elif path == "/api/backups/prune":
+                    self._send_json(backups_mod.prune_backups(int(body.get("keep") or 15)))
+                elif path == "/api/scanner/scan":
+                    self._send_json(scanner_mod.scan_target(str(body.get("path") or "")))
+                elif path == "/api/prompts/start":
+                    self._send_json(prompts_mod.start_job(prompt=str(body.get("prompt") or ""), target=str(body.get("target") or ""), model=str(body.get("model") or ""), lang=str(body.get("lang") or "pt"), mode=str(body.get("mode") or "standard")))
+                elif path == "/api/prompts/abort":
+                    self._send_json(prompts_mod.abort_job(str(body.get("job_id") or "")))
+                else:
+                    self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, code=500)
+
+    class _Server(ThreadingHTTPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    srv = _Server((host, port), _Handler)
+    record_event("server", f"{APP_NAME} v{VERSION} em http://{host}:{port}", "ok")
+    return srv, ctrl
+
+
+def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
+    srv, ctrl = create_server(host=host, port=port)
+    url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
+    print("╔══════════════════════════════════════════╗", flush=True)
+    print(f"║  {APP_NAME}  —  by {AUTHOR}  (v{VERSION})            ║", flush=True)
+    print("╚══════════════════════════════════════════╝", flush=True)
+    print(f"  {url}", flush=True)
+
+    if open_browser:
+        threading.Timer(0.6, lambda: ctrl.bridge.open_url(url)).start()
+
+    stop = threading.Event()
+
+    def _on_sig(_s: int, _f: Any) -> None:
+        if not stop.is_set():
+            stop.set()
+            threading.Thread(target=srv.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGINT, _on_sig)
+    signal.signal(signal.SIGTERM, _on_sig)
+    try:
+        srv.serve_forever()
+    finally:
+        ctrl.shutdown()
+        srv.server_close()
+        print(f"\n{APP_NAME} [by {AUTHOR}] encerrado.", flush=True)

@@ -1,0 +1,263 @@
+# openzaz/openzaz/gateway.py
+# Python 3.11+ / gateway.py / Termux Android ARM64 / OpenZaz [by Zaz]
+from __future__ import annotations
+
+import http.client
+import json
+import ssl
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from .infinite_bridge import InfiniteBridge
+from .paths import APP_DATA_DIR, GATEWAY_LOG, append_log, atomic_write_json, load_settings, record_event
+
+STATE_FILE = APP_DATA_DIR / "gateway_cooldowns.json"
+PRIMARY_UPSTREAM = "https://opencode.ai/zen/v1/chat/completions"
+PRIMARY_AUTH = "Bearer public"
+MAX_BODY = 8 * 1024 * 1024
+
+DEFAULT_MODELS: tuple[str, ...] = (
+    "deepseek-v4.1-flash-free",
+    "big-pickle",
+    "minimax-m2.5-free",
+    "glm-4.5-air-free",
+)
+
+FALLBACK_BACKENDS: tuple[dict[str, str], ...] = (
+    {"id": "pollinations", "url": "https://text.pollinations.ai/openai/chat/completions", "model": "openai"},
+    {"id": "kilo", "url": "https://api.kilo.ai/api/openrouter/chat/completions", "model": "minimax/minimax-m2.5:free"},
+    {"id": "apisfreellm", "url": "https://apifreellm.com/api/v1/chat/completions", "model": "default"},
+)
+
+
+class ComplexGateway:
+    def __init__(self, bridge: InfiniteBridge) -> None:
+        self._bridge = bridge
+        self._lock = threading.RLock()
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self._port: int = 4199
+        self._started_at: float = 0.0
+        self._cooldowns: dict[str, float] = {}
+        self._stats: dict[str, Any] = {"requests": 0, "failovers": 0, "rotations": 0, "errors": 0, "last_model": "", "last_status": 0}
+        self._load_cooldowns()
+
+    def _load_cooldowns(self) -> None:
+        now = time.time()
+        try:
+            if STATE_FILE.is_file():
+                raw = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    with self._lock:
+                        self._cooldowns = {str(k): float(v) for k, v in raw.items() if isinstance(v, (int, float)) and float(v) > now}
+        except (OSError, ValueError):
+            pass
+
+    def _save_cooldowns(self) -> None:
+        now = time.time()
+        with self._lock:
+            active = {k: round(v, 1) for k, v in self._cooldowns.items() if v > now}
+            self._cooldowns = active
+        try:
+            atomic_write_json(STATE_FILE, active, mode=0o600)
+        except OSError:
+            pass
+
+    def _in_cooldown(self, key: str) -> bool:
+        now = time.time()
+        with self._lock:
+            until = self._cooldowns.get(key, 0.0)
+            if until <= now:
+                self._cooldowns.pop(key, None)
+                return False
+            return True
+
+    def _mark_cooldown(self, key: str, seconds: float = 120.0) -> None:
+        with self._lock:
+            self._cooldowns[key] = time.time() + max(10.0, seconds)
+        self._save_cooldowns()
+
+    def _open_conn(self, url: str, proxy_url: str | None, timeout: float = 60.0) -> tuple[http.client.HTTPConnection, str]:
+        p = urllib.parse.urlparse(url)
+        host = p.hostname or ""
+        port = p.port or (443 if p.scheme == "https" else 80)
+        path = p.path + (f"?{p.query}" if p.query else "")
+        ctx = ssl.create_default_context()
+        if proxy_url and proxy_url.startswith("http://"):
+            pp = urllib.parse.urlparse(proxy_url)
+            conn: http.client.HTTPConnection = http.client.HTTPSConnection(pp.hostname or "127.0.0.1", pp.port or 8080, timeout=timeout, context=ctx)
+            conn.set_tunnel(host, port)
+            return conn, path
+        if p.scheme == "https":
+            return http.client.HTTPSConnection(host, port, timeout=timeout, context=ctx), path
+        return http.client.HTTPConnection(host, port, timeout=timeout), path
+
+    def _forward(self, url: str, payload: dict[str, Any], auth: str | None, proxy_url: str | None) -> tuple[int, bytes]:
+        conn, path = self._open_conn(url, proxy_url, timeout=90.0)
+        try:
+            hdrs = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "OpenZaz/1.0"}
+            if auth:
+                hdrs["Authorization"] = auth
+            conn.request("POST", path, body=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers=hdrs)
+            resp = conn.getresponse()
+            return resp.status, resp.read(MAX_BODY)
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def handle_chat(self, req_obj: dict[str, Any]) -> tuple[int, bytes]:
+        with self._lock:
+            self._stats["requests"] += 1
+        req_model = str(req_obj.get("model") or DEFAULT_MODELS[0]).removeprefix("opencode/")
+        candidates = [req_model, *[m for m in DEFAULT_MODELS if m != req_model]]
+        proxy_url = self._bridge.active_proxy_url()
+        auto_hop = bool(load_settings().get("auto_hop_on_limit", True))
+        hopped = False
+
+        for model in candidates:
+            if self._in_cooldown(model):
+                continue
+            body = {**req_obj, "model": model, "stream": False}
+            try:
+                status, raw = self._forward(PRIMARY_UPSTREAM, body, PRIMARY_AUTH, proxy_url)
+                with self._lock:
+                    self._stats["last_model"], self._stats["last_status"] = model, status
+                if 200 <= status < 300:
+                    append_log(GATEWAY_LOG, f"OK {status} {model}")
+                    return status, raw
+                if status in (429, 503):
+                    self._mark_cooldown(model, 120.0)
+                    with self._lock:
+                        self._stats["failovers"] += 1
+                    if auto_hop and not hopped and self._bridge.profile()["configured"]:
+                        hopped = True
+                        self._bridge.hop_lane(mark_previous_spent=True, verify=False)
+                        proxy_url = self._bridge.active_proxy_url()
+                        with self._lock:
+                            self._stats["rotations"] += 1
+            except Exception as exc:
+                append_log(GATEWAY_LOG, f"ERR {model}: {exc}")
+                self._mark_cooldown(model, 45.0)
+
+        for fb in FALLBACK_BACKENDS:
+            key = "fb:" + fb["id"]
+            if self._in_cooldown(key):
+                continue
+            try:
+                status, raw = self._forward(fb["url"], {**req_obj, "model": fb["model"], "stream": False}, None, proxy_url)
+                if 200 <= status < 300:
+                    with self._lock:
+                        self._stats["last_model"] = f"{fb['id']}/{fb['model']}"
+                        self._stats["last_status"] = status
+                        self._stats["failovers"] += 1
+                    return status, raw
+                self._mark_cooldown(key, 90.0)
+            except Exception:
+                self._mark_cooldown(key, 90.0)
+
+        with self._lock:
+            self._stats["errors"] += 1
+            self._stats["last_status"] = 502
+        return 502, b'{"error":{"message":"Todos os upstreams indisponiveis."}}'
+
+    def start(self, port: int | None = None) -> dict[str, Any]:
+        with self._lock:
+            if self._server is not None:
+                return {"ok": True, "running": True, "port": self._port, "url": f"http://127.0.0.1:{self._port}"}
+            port = int(port or load_settings().get("gateway_port") or 4199)
+            gw = self
+
+            class _H(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: Any) -> None:
+                    return
+
+                def _send(self, code: int, body: bytes) -> None:
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+                def do_GET(self) -> None:
+                    if self.path.startswith("/health"):
+                        self._send(200, json.dumps(gw.status()).encode("utf-8"))
+                    elif self.path.startswith("/v1/models"):
+                        data = {"object": "list", "data": [{"id": m, "object": "model", "owned_by": "openzaz"} for m in DEFAULT_MODELS]}
+                        self._send(200, json.dumps(data).encode("utf-8"))
+                    else:
+                        self._send(404, b'{"error":"not_found"}')
+
+                def do_POST(self) -> None:
+                    if not self.path.startswith("/v1/chat/completions"):
+                        self._send(404, b'{"error":"not_found"}')
+                        return
+                    try:
+                        n = min(int(self.headers.get("Content-Length") or "0"), MAX_BODY)
+                        obj = json.loads(self.rfile.read(n).decode("utf-8"))
+                        if not isinstance(obj, dict):
+                            raise ValueError("JSON inválido")
+                    except Exception as exc:
+                        self._send(400, json.dumps({"error": str(exc)}).encode("utf-8"))
+                        return
+                    code, out = gw.handle_chat(obj)
+                    self._send(code, out)
+
+            try:
+                srv = ThreadingHTTPServer(("127.0.0.1", port), _H)
+            except OSError as exc:
+                return {"ok": False, "error": f"Porta {port} ocupada: {exc}"}
+
+            self._server, self._port, self._started_at = srv, port, time.time()
+            self._thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            self._thread.start()
+            record_event("gateway", f"Gateway ativo em 127.0.0.1:{port}", "ok")
+            return {"ok": True, "running": True, "port": port, "url": f"http://127.0.0.1:{port}", "message": f"Gateway ativo em :{port}"}
+
+    def stop(self) -> dict[str, Any]:
+        with self._lock:
+            srv = self._server
+            self._server = None
+            self._started_at = 0.0
+        if srv is not None:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+            record_event("gateway", "Gateway parado.", "info")
+        return {"ok": True, "running": False, "message": "Gateway parado."}
+
+    def test_upstream(self) -> dict[str, Any]:
+        proxy_url = self._bridge.active_proxy_url()
+        t0 = time.monotonic()
+        try:
+            conn, path = self._open_conn("https://opencode.ai/", proxy_url, timeout=10.0)
+            try:
+                conn.request("HEAD", path, headers={"User-Agent": "OpenZaz/1.0"})
+                resp = conn.getresponse()
+                resp.read(256)
+                ms = int((time.monotonic() - t0) * 1000)
+                return {"ok": True, "status": resp.status, "ms": ms, "proxy": proxy_url or "direct", "message": f"Upstream HTTP {resp.status} ({ms}ms)"}
+            finally:
+                conn.close()
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)[:160], "proxy": proxy_url or "direct"}
+
+    def status(self) -> dict[str, Any]:
+        now = time.time()
+        with self._lock:
+            running = self._server is not None
+            return {
+                "running": running,
+                "port": self._port,
+                "url": f"http://127.0.0.1:{self._port}",
+                "uptime_s": int(now - self._started_at) if running and self._started_at else 0,
+                "proxy_url": self._bridge.active_proxy_url() or "direct",
+                "cooldowns": {k: int(v - now) for k, v in self._cooldowns.items() if v > now},
+                "stats": dict(self._stats),
+            }
