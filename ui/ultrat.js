@@ -1,9 +1,9 @@
-/* openzaz/ui/ultrat.js — Authentic Ben 10 Ultra-T (Galvanic Mechamorph) + Jump, Stretch & Tech-Merge Transitions */
+/* openzaz/ui/ultrat.js — Authentic 2D Ben 10 Ultra-T + GSAP Timelines & Emil Kowalski Motion Craft */
 (() => {
   'use strict';
 
   const PALETTES = {
-    green:  { main: '#00ff62', bright: '#c9ffe0', glow: 'rgba(0,255,98,0.28)' },
+    green:  { main: '#00ff62', bright: '#ccffe0', glow: 'rgba(0,255,98,0.28)' },
     purple: { main: '#b967ff', bright: '#efd9ff', glow: 'rgba(185,103,255,0.28)' },
     cyan:   { main: '#00e5ff', bright: '#d4fbff', glow: 'rgba(0,229,255,0.28)' },
     red:    { main: '#ff2a4d', bright: '#ffd1da', glow: 'rgba(255,42,77,0.30)' },
@@ -21,6 +21,7 @@
   const REDUCED_MOTION = () => {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
   };
+  const hasGsap = () => typeof window.gsap !== 'undefined';
 
   let audioCtx = null;
   function playTone(kind = 'chirp') {
@@ -38,32 +39,32 @@
       if (kind === 'upgrade' || kind === 'morph') {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(240, now);
-        osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
-        gain.gain.setValueAtTime(0.025, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.15);
+        gain.gain.setValueAtTime(0.024, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
         osc.start(now);
-        osc.stop(now + 0.22);
+        osc.stop(now + 0.21);
       } else if (kind === 'jump') {
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(280, now);
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
-        gain.gain.setValueAtTime(0.022, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        osc.frequency.setValueAtTime(290, now);
+        osc.frequency.exponentialRampToValueAtTime(860, now + 0.11);
+        gain.gain.setValueAtTime(0.02, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
         osc.start(now);
-        osc.stop(now + 0.15);
+        osc.stop(now + 0.14);
       } else if (kind === 'error') {
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(220, now);
-        osc.frequency.exponentialRampToValueAtTime(115, now + 0.16);
-        gain.gain.setValueAtTime(0.024, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        osc.frequency.exponentialRampToValueAtTime(115, now + 0.15);
+        gain.gain.setValueAtTime(0.022, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
         osc.start(now);
-        osc.stop(now + 0.19);
+        osc.stop(now + 0.18);
       } else {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(520, now);
         osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
-        gain.gain.setValueAtTime(0.02, now);
+        gain.gain.setValueAtTime(0.018, now);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
         osc.start(now);
         osc.stop(now + 0.12);
@@ -72,7 +73,7 @@
   }
 
   /* ============================================================================
-     1. AUTHENTIC BEN 10 ULTRA-T (GALVANIC MECHAMORPH) VECTOR ARTWORK
+     1. AUTHENTIC 2D BEN 10 CLASSIC ULTRA-T (GALVANIC MECHAMORPH) ILLUSTRATION
      ============================================================================ */
   const ULTRA_T_SVG = `
   <svg class="ut-svg" viewBox="0 0 260 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ultra-T Galvanic Mechamorph">
@@ -94,12 +95,12 @@
         <stop offset="100%" stop-color="#c3d4ca"/>
       </linearGradient>
       <radialGradient id="ut-aura" cx="50%" cy="38%" r="48%">
-        <stop offset="0%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.22"/>
-        <stop offset="55%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.05"/>
+        <stop offset="0%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.20"/>
+        <stop offset="55%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.04"/>
         <stop offset="100%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0"/>
       </radialGradient>
       <radialGradient id="ut-pad-glow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.34"/>
+        <stop offset="0%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.32"/>
         <stop offset="100%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0"/>
       </radialGradient>
     </defs>
@@ -109,7 +110,7 @@
     <g class="ut-plinth">
       <ellipse cx="130" cy="285" rx="76" ry="14" fill="url(#ut-pad-glow)"/>
       <ellipse cx="130" cy="285" rx="64" ry="10" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1.3" stroke-opacity="0.7"/>
-      <ellipse cx="130" cy="285" rx="44" ry="6.2" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1" stroke-dasharray="10 7" stroke-opacity="0.55" class="ut-ring-spin"/>
+      <ellipse cx="130" cy="285" rx="44" ry="6.2" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1" stroke-dasharray="10 7" stroke-opacity="0.5"/>
       <path d="M68 285 L44 285 L34 297 L10 297 M192 285 L216 285 L226 297 L250 297 M130 295 L130 309" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1.3" stroke-opacity="0.55"/>
       <circle cx="34" cy="297" r="2.2" fill="var(--ut-main, #00ff62)"/>
       <circle cx="226" cy="297" r="2.2" fill="var(--ut-main, #00ff62)"/>
@@ -120,7 +121,6 @@
       <circle class="ut-mote m2" cx="216" cy="96" r="1.8"/>
       <circle class="ut-mote m3" cx="54" cy="214" r="1.7"/>
       <circle class="ut-mote m4" cx="208" cy="204" r="2.2"/>
-      <circle class="ut-mote m5" cx="130" cy="16" r="1.6"/>
     </g>
 
     <g class="ut-rig">
@@ -170,7 +170,7 @@
           <circle r="11" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1.9"/>
           <polygon points="-7.2,-6.8 7.2,-6.8 0,0" fill="var(--ut-main, #00ff62)" class="ut-emblem-core"/>
           <polygon points="-7.2,6.8 7.2,6.8 0,0" fill="var(--ut-main, #00ff62)" class="ut-emblem-core"/>
-          <circle r="2.1" fill="var(--ut-bright, #c9ffe0)"/>
+          <circle r="2.1" fill="var(--ut-bright, #ccffe0)"/>
         </g>
 
         <g class="ut-circuits">
@@ -193,16 +193,16 @@
         </g>
 
         <g class="ut-eye-wrap" transform="translate(130, 56)">
-          <ellipse cx="0" cy="0" rx="23" ry="18" fill="var(--ut-main, #00ff62)" fill-opacity="0.16" class="ut-eye-halo"/>
+          <ellipse cx="0" cy="0" rx="23" ry="18" fill="var(--ut-main, #00ff62)" fill-opacity="0.16"/>
           <g class="ut-eye-blink">
             <ellipse cx="0" cy="0" rx="16.5" ry="12.5" fill="#010302"/>
-            <ellipse cx="0" cy="0" rx="14.5" ry="10.8" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="5.2" class="ut-eye-ring"/>
-            <ellipse cx="0" cy="0" rx="14.5" ry="10.8" fill="none" stroke="var(--ut-bright, #c9ffe0)" stroke-width="1.6"/>
+            <ellipse cx="0" cy="0" rx="14.5" ry="10.8" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="5.2"/>
+            <ellipse cx="0" cy="0" rx="14.5" ry="10.8" fill="none" stroke="var(--ut-bright, #ccffe0)" stroke-width="1.6"/>
             <ellipse cx="0" cy="0" rx="8.8" ry="6.2" fill="#020603"/>
             <ellipse cx="0" cy="0" rx="5.2" ry="3.5" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1" stroke-opacity="0.5"/>
           </g>
           <g class="ut-eye-reticle">
-            <circle r="19.5" fill="none" stroke="var(--ut-bright, #c9ffe0)" stroke-width="1.3" stroke-dasharray="10 14"/>
+            <circle r="19.5" fill="none" stroke="var(--ut-bright, #ccffe0)" stroke-width="1.3" stroke-dasharray="10 14"/>
           </g>
           <line class="ut-optic-beam" x1="0" y1="0" x2="0" y2="-62" stroke="var(--ut-main, #00ff62)" stroke-width="4" stroke-linecap="round"/>
         </g>
@@ -211,9 +211,11 @@
   </svg>`;
 
   /* ============================================================================
-     2. STATE CONTROLLER (REAL STATES: READY, THINKING, EXECUTING, SUCCESS, ERROR)
+     2. STATE CONTROLLER + GSAP ONE-SHOT REACTIONS
      ============================================================================ */
   const st = { mode: 'READY', color: 'green', evil: false, modeTimer: 0, blinkTimer: 0, bubbleTimer: 0 };
+  let reactionTl = null;
+  let pageInTween = null;
 
   function activePalette() {
     if (st.mode === 'ERROR' || st.evil) return PALETTES.red;
@@ -241,18 +243,43 @@
     }
   }
 
+  function playStateReaction(mode) {
+    if (REDUCED_MOTION() || !hasGsap()) return;
+    if (reactionTl) { reactionTl.kill(); reactionTl = null; }
+    const rig = document.querySelector('#pet .ut-rig');
+    const emblem = document.querySelector('#pet .ut-emblem');
+    if (!rig) return;
+
+    if (mode === 'SUCCESS' && emblem) {
+      reactionTl = window.gsap.timeline({ defaults: { ease: 'power3.out' } });
+      reactionTl
+        .to(rig, { y: -4, duration: 0.14 })
+        .to(emblem, { scale: 1.16, transformOrigin: '50% 50%', duration: 0.14 }, '<')
+        .to(rig, { y: 0, duration: 0.24, clearProps: 'transform' })
+        .to(emblem, { scale: 1, duration: 0.22, clearProps: 'transform' }, '<');
+    } else if (mode === 'ERROR') {
+      reactionTl = window.gsap.timeline();
+      reactionTl
+        .to(rig, { x: -4, duration: 0.055 })
+        .to(rig, { x: 4, duration: 0.055 })
+        .to(rig, { x: -2, duration: 0.055 })
+        .to(rig, { x: 0, duration: 0.08, clearProps: 'transform' });
+    }
+  }
+
   function setState(modeName, opts = {}) {
     const up = String(modeName || 'READY').toUpperCase();
     const valid = ['READY', 'THINKING', 'EXECUTING', 'SUCCESS', 'ERROR'].includes(up) ? up : 'READY';
     clearTimeout(st.modeTimer);
     st.mode = valid;
     applyVisualVars();
+    playStateReaction(valid);
     if (valid === 'SUCCESS') {
       if (opts.sound !== false) playTone('upgrade');
-      st.modeTimer = setTimeout(() => { st.mode = 'READY'; applyVisualVars(); }, opts.duration || 1600);
+      st.modeTimer = setTimeout(() => { st.mode = 'READY'; applyVisualVars(); }, opts.duration || 1400);
     } else if (valid === 'ERROR') {
       if (opts.sound !== false) playTone('error');
-      st.modeTimer = setTimeout(() => { st.mode = 'READY'; applyVisualVars(); }, opts.duration || 2800);
+      st.modeTimer = setTimeout(() => { st.mode = 'READY'; applyVisualVars(); }, opts.duration || 2600);
     }
   }
 
@@ -273,8 +300,11 @@
     if (!el) return;
     el.hidden = false;
     el.textContent = String(text);
+    if (!REDUCED_MOTION() && hasGsap()) {
+      window.gsap.fromTo(el, { y: 6, opacity: 0, scale: 0.96 }, { y: 0, opacity: 1, scale: 1, duration: 0.22, ease: 'power3.out', overwrite: 'auto', clearProps: 'transform,opacity' });
+    }
     clearTimeout(st.bubbleTimer);
-    st.bubbleTimer = setTimeout(() => { el.hidden = true; }, 3800);
+    st.bubbleTimer = setTimeout(() => { el.hidden = true; }, 3600);
   }
 
   function setColor(color) {
@@ -300,19 +330,32 @@
         const stage = document.getElementById('pet');
         if (stage) {
           stage.classList.add('is-blinking');
-          setTimeout(() => stage.classList.remove('is-blinking'), 170);
+          setTimeout(() => stage.classList.remove('is-blinking'), 150);
         }
       }
       scheduleBlink();
-    }, 2800 + Math.random() * 3400);
+    }, 3600 + Math.random() * 3600);
   }
 
   /* ============================================================================
-     3. ULTRA-T JUMP, PULL & TECH-MERGE TRANSITION (Canvas 2D, zero shadowBlur)
-     Authentic Ultra-T crouches -> leaps in an arc stretching like liquid
-     nanotech -> grabs & pulls into the target tech object -> melts across its
-     surface with glowing green circuit veins -> awakens his single glowing
-     green Upgrade ring eye right inside the upgraded hardware!
+     3. GSAP STAGGERED PAGE ENTRANCE (Emil Kowalski timing: 260ms, power3.out)
+     ============================================================================ */
+  function animatePageIn(pageEl) {
+    if (!pageEl || REDUCED_MOTION() || !hasGsap()) return;
+    if (pageInTween) { pageInTween.kill(); pageInTween = null; }
+    const children = Array.from(pageEl.children).filter(el => !el.hidden).slice(0, 6);
+    if (!children.length) return;
+    pageInTween = window.gsap.fromTo(
+      children,
+      { y: 12, opacity: 0, scale: 0.985 },
+      { y: 0, opacity: 1, scale: 1, duration: 0.28, stagger: 0.035, ease: 'power3.out', overwrite: 'auto', clearProps: 'transform,opacity' }
+    );
+  }
+
+  /* ============================================================================
+     4. GSAP-ORCHESTRATED ULTRA-T JUMP, PULL & TECH-MERGE TRANSITION
+     Interruptible gsap.timeline(): crouch -> tether pull -> leap arc -> splat
+     & circuit integration -> green ring eye opens inside upgraded object!
      ============================================================================ */
   function neonStroke(ctx, pal, width, alpha, trace) {
     if (alpha <= 0.01) return;
@@ -356,7 +399,6 @@
     ctx.restore();
   }
 
-  /* Leaping full-body Classic Ultra-T silhouette (black body + white chest + green ring eye + PCB traces) */
   function drawJumpingUltraT(ctx, x, y, size, sx, sy, rot, pal, alpha) {
     if (alpha <= 0.01) return;
     const sc = size / 120;
@@ -366,20 +408,17 @@
     ctx.scale(sx * sc, sy * sc);
     ctx.globalAlpha = alpha;
 
-    // Legs trailing behind jump
     ctx.fillStyle = '#050a07';
     ctx.beginPath();
     ctx.moveTo(-14, -40); ctx.quadraticCurveTo(-22, -16, -18, 0); ctx.lineTo(-6, -2); ctx.lineTo(-4, -36); ctx.closePath();
     ctx.moveTo(14, -40); ctx.quadraticCurveTo(22, -16, 18, 0); ctx.lineTo(6, -2); ctx.lineTo(4, -36); ctx.closePath();
     ctx.fill();
 
-    // Arms reaching forward to grab the tech!
     ctx.beginPath();
     ctx.moveTo(-22, -82); ctx.quadraticCurveTo(-40, -76, -42, -52); ctx.lineTo(-30, -48); ctx.quadraticCurveTo(-28, -66, -16, -68); ctx.closePath();
     ctx.moveTo(22, -82); ctx.quadraticCurveTo(40, -76, 42, -52); ctx.lineTo(30, -48); ctx.quadraticCurveTo(28, -66, 16, -68); ctx.closePath();
     ctx.fill();
 
-    // Continuous aerodynamic head + athletic torso
     ctx.beginPath();
     ctx.moveTo(0, -118);
     ctx.bezierCurveTo(18, -118, 22, -104, 19, -92);
@@ -392,7 +431,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Signature Ben 10 white front chest & belly panel
     ctx.fillStyle = '#edf6f0';
     ctx.beginPath();
     ctx.moveTo(0, -86);
@@ -403,7 +441,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Omnitrix emblem on white chest
     ctx.fillStyle = '#07100a';
     ctx.beginPath(); ctx.arc(0, -68, 6.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = pal.main;
@@ -412,7 +449,6 @@
     ctx.moveTo(-3.5, -65); ctx.lineTo(3.5, -65); ctx.lineTo(0, -68);
     ctx.fill();
 
-    // Neon green Upgrade PCB traces along limbs & silhouette
     neonStroke(ctx, pal, 1.5, alpha, c => {
       c.moveTo(-14, -84); c.lineTo(-26, -74); c.lineTo(-34, -54);
       c.moveTo(14, -84); c.lineTo(26, -74); c.lineTo(34, -54);
@@ -422,7 +458,6 @@
       c.moveTo(12, -114); c.lineTo(12, -96);
     });
 
-    // Iconic single green Upgrade ring eye
     drawUpgradeEye(ctx, 0, -101, 9.5, 7, pal, alpha);
     ctx.restore();
   }
@@ -430,9 +465,9 @@
   function drawGelSplash(ctx, cx, cy, r, pal, t, alpha) {
     if (r < 2 || alpha <= 0.01) return;
     const trace = c => {
-      for (let i = 0; i <= 42; i++) {
-        const a = (i / 42) * Math.PI * 2;
-        const wob = 1 + 0.16 * Math.sin(a * 7 + t * 22) + 0.09 * Math.cos(a * 4 - t * 14);
+      for (let i = 0; i <= 40; i++) {
+        const a = (i / 40) * Math.PI * 2;
+        const wob = 1 + 0.15 * Math.sin(a * 7 + t * 20) + 0.08 * Math.cos(a * 4 - t * 13);
         const px = cx + Math.cos(a) * r * wob;
         const py = cy + Math.sin(a) * r * wob * 0.72;
         if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
@@ -450,7 +485,7 @@
   }
 
   function drawTech(ctx, tab, cx, cy, up, pal, a) {
-    const sc = lerp(0.9, 1.07, up);
+    const sc = lerp(0.92, 1.05, up);
     let eye = { x: 0, y: 0, rx: 16, ry: 11.5 };
     ctx.save();
     ctx.translate(cx, cy);
@@ -523,7 +558,7 @@
     return { x: cx + eye.x * sc, y: cy + eye.y * sc, rx: eye.rx * sc, ry: eye.ry * sc };
   }
 
-  let morphRaf = 0;
+  let activeMorphTl = null;
   let morphCleanup = null;
 
   function originPoint(W, H) {
@@ -531,7 +566,7 @@
     if (pet) {
       const r = pet.getBoundingClientRect();
       if (r.width > 0 && r.bottom > 40 && r.top < H - 40) {
-        return { x: r.left + r.width / 2, y: r.top + r.height * 0.88, size: clamp(r.height * 0.68, 86, 178), fromHero: true };
+        return { x: r.left + r.width / 2, y: r.top + r.height * 0.88, size: clamp(r.height * 0.68, 86, 174), fromHero: true };
       }
     }
     const b = document.querySelector('.dock button[aria-current="page"]');
@@ -539,14 +574,20 @@
       const r = b.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + 8, size: 52, fromHero: false };
     }
-    return { x: W * 0.2, y: H * 0.86, size: 62, fromHero: false };
+    return { x: W * 0.2, y: H * 0.86, size: 60, fromHero: false };
   }
 
-  function morphTo(tab) {
-    if (REDUCED_MOTION()) return;
+  function morphTo(tab, onSwap) {
+    if (REDUCED_MOTION() || !hasGsap()) {
+      if (onSwap) onSwap();
+      return;
+    }
     const mc = document.getElementById('ultrat-morph');
-    if (!mc) return;
-    cancelAnimationFrame(morphRaf);
+    if (!mc) {
+      if (onSwap) onSwap();
+      return;
+    }
+    if (activeMorphTl) { activeMorphTl.kill(); activeMorphTl = null; }
     if (morphCleanup) morphCleanup();
 
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -567,6 +608,8 @@
     if (o.fromHero && pet) pet.classList.add('is-away');
     morphCleanup = () => {
       if (pet) pet.classList.remove('is-away');
+      mc.hidden = true;
+      ctx.clearRect(0, 0, W, H);
       morphCleanup = null;
     };
 
@@ -575,7 +618,7 @@
     const landX = cx;
     const landY = cy - 10;
     const landSize = 68;
-    const arcH = Math.min(H * 0.24, 195) + Math.max(0, o.y - landY) * 0.14;
+    const arcH = Math.min(H * 0.23, 185) + Math.max(0, o.y - landY) * 0.13;
 
     const LABELS = {
       chat: 'ULTRA-T // INTEGRANDO CHAT',
@@ -587,44 +630,40 @@
     };
     const label = LABELS[tab] || 'ULTRA-T // INTEGRANDO';
 
-    const DUR = 840;
     const T_CROUCH = 0.16;
-    const T_LAND = 0.48;
+    const T_LAND = 0.47;
     const T_MERGE = 0.68;
     const trail = [];
     let jumped = false;
     let merged = false;
-    const startTs = performance.now();
+    let swapped = false;
+    const proxy = { p: 0 };
 
-    function step(now) {
-      const p = clamp((now - startTs) / DUR, 0, 1);
-      const t = (now - startTs) * 0.001;
+    function render() {
+      const p = proxy.p;
+      const t = p * 0.64;
       ctx.clearRect(0, 0, W, H);
 
-      const veil = p < 0.12 ? p / 0.12 : (p > 0.84 ? (1 - p) / 0.16 : 1);
-      ctx.fillStyle = `rgba(0, 0, 0, ${(0.84 * veil).toFixed(3)})`;
+      const veil = p < 0.14 ? p / 0.14 : (p > 0.82 ? (1 - p) / 0.18 : 1);
+      ctx.fillStyle = `rgba(0, 0, 0, ${(0.82 * veil).toFixed(3)})`;
       ctx.fillRect(0, 0, W, H);
 
-      // Plain dark hardware first, then smoothly pulls & morphs into Upgraded Ultra-T hardware!
       const up = easeOutCubic((p - T_LAND) / (1 - T_LAND - 0.12));
       const plainA = veil * clamp(p / 0.18, 0, 1) * (1 - up);
       drawTech(ctx, tab, cx, cy, 0, PLAIN, plainA * 0.92);
       const eyeAnchor = drawTech(ctx, tab, cx, cy, up, pal, veil * up);
 
       if (p < T_CROUCH) {
-        // Phase 1: Ultra-T crouches & pulls back energy to jump
         const k = easeOutCubic(p / T_CROUCH);
         drawJumpingUltraT(ctx, o.x, o.y, o.size, 1 + 0.18 * k, 1 - 0.24 * k, 0, pal, veil);
-        // Nanotech tether pulling toward the target tech!
-        if (k > 0.35) {
-          const pull = (k - 0.35) / 0.65;
-          neonStroke(ctx, pal, 2.1, veil * pull * 0.8, c => {
+        if (k > 0.32) {
+          const pull = (k - 0.32) / 0.68;
+          neonStroke(ctx, pal, 2.0, veil * pull * 0.82, c => {
             c.moveTo(o.x, o.y - o.size * 0.55);
             c.lineTo(lerp(o.x, cx, pull), lerp(o.y - o.size * 0.55, cy, pull));
           });
         }
       } else if (p < T_LAND) {
-        // Phase 2: Ultra-T pulls himself forward & leaps in an athletic arc toward the hardware!
         if (!jumped) { jumped = true; playTone('jump'); }
         const k = (p - T_CROUCH) / (T_LAND - T_CROUCH);
         const e = easeInOut(k);
@@ -633,28 +672,30 @@
         const size = lerp(o.size, landSize, e);
         const stretch = 1 + 0.34 * Math.sin(Math.PI * Math.min(1, k * 1.35));
         const dx = landX - o.x;
-        const rot = clamp(dx / W, -0.5, 0.5) * 0.65 * (1 - k * 1.8);
+        const rot = clamp(dx / W, -0.5, 0.5) * 0.62 * (1 - k * 1.8);
 
-        // Pulling green liquid-circuit tether connecting his hand to the hardware
         neonStroke(ctx, pal, 2.2 * (1 - k * 0.5), veil * (1 - k * 0.6), c => {
           c.moveTo(x, y - size * 0.52);
           c.lineTo(cx, cy);
         });
 
         trail.push([x, y - size * 0.52]);
-        if (trail.length > 12) trail.shift();
+        if (trail.length > 10) trail.shift();
         for (let i = 0; i < trail.length; i++) {
-          ctx.globalAlpha = (i / trail.length) * 0.62 * veil;
+          ctx.globalAlpha = (i / trail.length) * 0.58 * veil;
           ctx.fillStyle = i % 2 ? pal.bright : pal.main;
           ctx.beginPath();
-          ctx.arc(trail[i][0], trail[i][1], 1.3 + i * 0.24, 0, Math.PI * 2);
+          ctx.arc(trail[i][0], trail[i][1], 1.2 + i * 0.24, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.globalAlpha = 1;
         drawJumpingUltraT(ctx, x, y, size, 1 / Math.sqrt(stretch), stretch, rot, pal, veil);
       } else if (p < T_MERGE) {
-        // Phase 3: Impact splash — Ultra-T liquefies & mixes into the hardware, spreading green PCB veins!
-        if (!merged) { merged = true; playTone('upgrade'); }
+        if (!merged) {
+          merged = true;
+          playTone('upgrade');
+          if (!swapped && onSwap) { swapped = true; onSwap(); }
+        }
         const k = (p - T_LAND) / (T_MERGE - T_LAND);
         drawGelSplash(ctx, cx, cy, lerp(22, 82, easeOutCubic(k)), pal, t, veil * (1 - k * 0.85));
         drawJumpingUltraT(ctx, landX, landY + 12 * k, landSize, lerp(1.3, 2.35, k), lerp(0.6, 0.08, k), 0, pal, veil * (1 - k));
@@ -667,57 +708,78 @@
           }
         });
       } else {
-        // Phase 4: Upgrade complete — Ultra-T's single glowing green ring eye opens inside the upgraded object!
         const k = easeOutCubic((p - T_MERGE) / 0.22);
         const blink = p > 0.80 && p < 0.84 ? 0.14 : 1;
-        drawUpgradeEye(ctx, eyeAnchor.x, eyeAnchor.y, eyeAnchor.rx * lerp(0.35, 1, k), eyeAnchor.ry * lerp(0.35, 1, k) * blink, pal, veil * k);
+        drawUpgradeEye(ctx, eyeAnchor.x, eyeAnchor.y, eyeAnchor.rx * lerp(0.38, 1, k), eyeAnchor.ry * lerp(0.38, 1, k) * blink, pal, veil * k);
         const sp = (p - T_MERGE) / (1 - T_MERGE);
-        neonStroke(ctx, pal, 2.3 * (1 - sp) + 0.5, veil * (1 - sp) * 0.85, c => {
-          c.arc(cx, cy, lerp(42, Math.min(W, H) * 0.44, easeOutCubic(sp)), 0, Math.PI * 2);
+        neonStroke(ctx, pal, 2.2 * (1 - sp) + 0.5, veil * (1 - sp) * 0.85, c => {
+          c.arc(cx, cy, lerp(42, Math.min(W, H) * 0.42, easeOutCubic(sp)), 0, Math.PI * 2);
         });
       }
 
-      if (p > 0.52) {
+      if (p > 0.50) {
         ctx.save();
-        ctx.globalAlpha = veil * clamp((p - 0.52) / 0.16, 0, 1);
+        ctx.globalAlpha = veil * clamp((p - 0.50) / 0.15, 0, 1);
         ctx.font = '700 10.5px "JetBrains Mono", ui-monospace, Menlo, monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = pal.bright;
-        ctx.fillText(label, cx, cy + 98);
+        ctx.fillText(label, cx, cy + 96);
         ctx.restore();
       }
-
-      if (p < 1) {
-        morphRaf = requestAnimationFrame(step);
-      } else {
-        mc.hidden = true;
-        ctx.clearRect(0, 0, W, H);
-        if (morphCleanup) morphCleanup();
-      }
     }
-    morphRaf = requestAnimationFrame(step);
+
+    activeMorphTl = window.gsap.timeline({
+      onUpdate: render,
+      onComplete: () => {
+        if (!swapped && onSwap) { swapped = true; onSwap(); }
+        if (morphCleanup) morphCleanup();
+        activeMorphTl = null;
+        const activePage = document.querySelector(`.page[data-page="${tab}"]`);
+        if (activePage) animatePageIn(activePage);
+      },
+    });
+    activeMorphTl.to(proxy, { p: 1, duration: 0.64, ease: 'none' });
   }
 
-  window.ultrat = { setState, react, say, setColor, setEvil, setBusy, morphTo, playTone };
+  /* ============================================================================
+     5. BOOT ENTRANCE TIMELINE & TAP INTERACTION
+     ============================================================================ */
+  function playIntro() {
+    if (REDUCED_MOTION() || !hasGsap()) return;
+    const tl = window.gsap.timeline({ defaults: { ease: 'power3.out' } });
+    tl.from('#pet .ut-rig', { y: 12, scale: 0.96, opacity: 0, transformOrigin: '50% 60%', duration: 0.38, clearProps: 'transform,opacity' })
+      .from('#pet .ut-eye-wrap', { scale: 0.86, opacity: 0, transformOrigin: '50% 50%', duration: 0.24, clearProps: 'transform,opacity' }, '-=0.2')
+      .from('.page.active > *:not(.hero-core)', { y: 12, opacity: 0, duration: 0.28, stagger: 0.04, clearProps: 'transform,opacity' }, '-=0.18');
+  }
+
+  function playTapBeam() {
+    playTone('upgrade');
+    const lines = [
+      'Circuitos integrados.',
+      'Pronto pra fundir no próximo módulo.',
+      'Upgrade sincronizado.',
+      'Energia verde em 100%.',
+    ];
+    say(lines[Math.floor(Math.random() * lines.length)], { force: true });
+    if (REDUCED_MOTION() || !hasGsap()) return;
+    const rig = document.querySelector('#pet .ut-rig');
+    const beam = document.querySelector('#pet .ut-optic-beam');
+    const emblem = document.querySelector('#pet .ut-emblem');
+    if (!rig || !beam) return;
+    const tl = window.gsap.timeline({ defaults: { ease: 'power3.out' } });
+    tl.to(rig, { scaleY: 0.97, y: 2, transformOrigin: '50% 100%', duration: 0.09 })
+      .to(rig, { scaleY: 1, y: 0, duration: 0.22, clearProps: 'transform' })
+      .fromTo(beam, { opacity: 0.95, scaleY: 0.15, transformOrigin: '50% 100%' }, { opacity: 0, scaleY: 1.1, duration: 0.34, clearProps: 'transform,opacity' }, '<')
+      .to(emblem, { scale: 1.14, transformOrigin: '50% 50%', duration: 0.12, yoyo: true, repeat: 1, clearProps: 'transform' }, '<');
+  }
+
+  window.ultrat = { setState, react, say, setColor, setEvil, setBusy, morphTo, animatePageIn, playTone };
 
   function init() {
     const pet = document.getElementById('pet');
     if (pet) {
       pet.innerHTML = ULTRA_T_SVG;
-      pet.addEventListener('click', () => {
-        pet.classList.remove('is-beaming');
-        void pet.offsetWidth;
-        pet.classList.add('is-beaming');
-        setTimeout(() => pet.classList.remove('is-beaming'), 420);
-        playTone('upgrade');
-        const lines = [
-          'Circuitos integrados.',
-          'Pronto pra fundir no próximo módulo.',
-          'Upgrade sincronizado.',
-          'Energia verde em 100%.',
-        ];
-        say(lines[Math.floor(Math.random() * lines.length)], { force: true });
-      });
+      pet.addEventListener('click', playTapBeam);
     }
     const pick = document.getElementById('pet-color');
     if (pick) {
@@ -729,6 +791,7 @@
     }
     applyVisualVars();
     scheduleBlink();
+    playIntro();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

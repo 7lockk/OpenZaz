@@ -347,7 +347,7 @@
       if (chatState.liveText) {
         liveInner.push(`<div class="chat-md">${renderMarkdown(chatState.liveText)}<span class="chat-cursor"></span></div>`);
       } else {
-        liveInner.push(`<div class="chat-md"><span class="muted mono">processando…</span><span class="chat-cursor"></span></div>`);
+        liveInner.push(`<div class="chat-md"><span class="ut-loader" aria-hidden="true"><i></i><i></i><i></i></span><span class="muted mono">processando…</span></div>`);
       }
       partsHtml.push(`
         <div class="chat-msg assistant">

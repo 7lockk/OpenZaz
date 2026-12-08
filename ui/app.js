@@ -183,9 +183,6 @@
 
   function switchTab(tab, animate = true) {
     const changed = tab !== currentTab;
-    if (animate && changed && typeof ultrat !== 'undefined' && ultrat.morphTo) {
-      ultrat.morphTo(tab);
-    }
     currentTab = tab;
     const apply = () => {
       document.querySelectorAll('.page').forEach(s => s.classList.toggle('active', s.dataset.page === tab));
@@ -200,8 +197,15 @@
       if (tab === 'more') closeSubView();
       window.scrollTo({ top: 0, behavior: 'instant' });
     };
-    if (animate && changed) setTimeout(apply, 410);
-    else apply();
+    if (animate && changed && typeof ultrat !== 'undefined' && ultrat.morphTo) {
+      ultrat.morphTo(tab, apply);
+    } else {
+      apply();
+      if (changed && typeof ultrat !== 'undefined' && ultrat.animatePageIn) {
+        const activePage = document.querySelector(`.page[data-page="${tab}"]`);
+        if (activePage) ultrat.animatePageIn(activePage);
+      }
+    }
   }
 
   function openSubView(sub) {
@@ -221,6 +225,8 @@
     $('more-subview').hidden = false;
     $('subview-title').textContent = titles[sub] || sub;
     document.querySelectorAll('.subpanel').forEach(p => { p.hidden = p.dataset.sub !== sub; });
+    const subPanel = document.querySelector(`.subpanel[data-sub="${sub}"]`);
+    if (subPanel && typeof ultrat !== 'undefined' && ultrat.animatePageIn) ultrat.animatePageIn(subPanel);
     if (sub === 'backups') loadBackups();
     if (sub === 'prompts') checkPromptsHealth();
     if (sub === 'ascii') initAsciiStudio();
@@ -229,6 +235,7 @@
   function closeSubView() {
     $('more-subview').hidden = true;
     $('more-hub-root').hidden = false;
+    if (typeof ultrat !== 'undefined' && ultrat.animatePageIn) ultrat.animatePageIn($('more-hub-root'));
   }
 
   function applyTheme(theme, persist = false) {
