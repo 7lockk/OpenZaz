@@ -68,8 +68,9 @@ def _port_open(host: str, port: int, timeout: float = 0.35) -> bool:
 
 
 class InfiniteBridge:
-    def __init__(self) -> None:
+    def __init__(self, proxy_pool: Any = None) -> None:
         self._lock = threading.RLock()
+        self._proxy_pool = proxy_pool
         self._tunnel_proc: subprocess.Popen[str] | None = None
         self._tunnel_port: int | None = None
         self._tunnel_started_at: float = 0.0
@@ -305,6 +306,8 @@ class InfiniteBridge:
                 if self.tunnel_running() and self._tunnel_port:
                     return f"http://127.0.0.1:{self._tunnel_port}"
             return None
+        if mode == "pool":
+            return self._proxy_pool.active_url() if self._proxy_pool is not None else None
         if mode == "custom":
             addr = str(cfg.get("custom_proxy_addr") or "").strip()
             ptype = str(cfg.get("custom_proxy_type") or "http").strip().lower()
@@ -341,9 +344,14 @@ class InfiniteBridge:
             return {"ok": False, "error": str(exc)[:140]}
 
     def hop_lane(self, *, lane_index: int | None = None, mark_previous_spent: bool = True, verify: bool = True) -> dict[str, Any]:
+        cfg = load_settings()
+        if str(cfg.get("egress_mode") or "infinite").lower() == "pool" and self._proxy_pool is not None:
+            return self._proxy_pool.rotate(mark_fail=mark_previous_spent)
         prof = self.profile()
         if not prof["configured"] or not prof["lanes"]:
-            return {"ok": False, "error": "Prefixo Route64 /56 não configurado."}
+            if self._proxy_pool is not None and self._proxy_pool.active_url():
+                return self._proxy_pool.rotate(mark_fail=mark_previous_spent)
+            return {"ok": False, "error": "Sem Route64 nem pool de proxies. Busque proxies grátis na aba Túnel."}
         lanes = prof["lanes"]
         rs = self.route_state()
         prev = rs["current_lane"]

@@ -243,6 +243,7 @@
           </div>
           <div class="pills" id="egress-mode-tabs">
             <button type="button" data-egress="infinite" aria-pressed="true">Infinite IPv6</button>
+            <button type="button" data-egress="pool" aria-pressed="false">Proxy Grátis</button>
             <button type="button" data-egress="custom" aria-pressed="false">Proxy Próprio</button>
             <button type="button" data-egress="direct" aria-pressed="false">Direto</button>
           </div>
@@ -263,6 +264,27 @@
             <button type="button" class="btn" id="btn-tun-reset">Resetar Usadas</button>
           </div>
           <div class="kv-grid" id="tun-info-kv"></div>
+        </article>
+
+        <article class="panel">
+          <div class="row-between">
+            <div>
+              <span class="kicker">SEM CONTA · TESTADO NO OPENCODE.AI</span>
+              <h2>Proxy Pool Grátis</h2>
+            </div>
+            <span class="tag" id="px-count-tag">0</span>
+          </div>
+          <div class="grid2" style="margin-top:10px">
+            <button type="button" class="btn neon" id="btn-px-harvest">Buscar Proxies</button>
+            <button type="button" class="btn" id="btn-px-harvest-br">Só Brasil</button>
+            <button type="button" class="btn" id="btn-px-rotate">Próximo Proxy</button>
+            <button type="button" class="btn bad" id="btn-px-stop">Parar / Limpar</button>
+          </div>
+          <div id="px-progress" hidden style="margin-top:10px">
+            <div class="track"><div class="fill" id="px-fill"></div></div>
+            <small id="px-job-msg" class="muted"></small>
+          </div>
+          <div class="lanes-scroll" id="px-list" style="max-height:240px"></div>
         </article>
 
         <article class="panel">

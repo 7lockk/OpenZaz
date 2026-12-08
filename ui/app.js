@@ -159,6 +159,8 @@
   let lastEventsKey = '';
   let lastTunKvKey = '';
   let lastGwKvKey = '';
+  let lastPxKey = '';
+  let pxPollTimer = 0;
   let lanesData = [];
   let lanesFilter = 'all';
   let mkKind = 'all';
@@ -257,16 +259,21 @@
 
   function renderState(data) {
     const inf = data.infinite || {};
+    const px = data.proxies || {};
     const gw = data.gateway || {};
     const cfg = data.settings || {};
     const ag = data.agents || {};
+    const egress = cfg.egress_mode || 'infinite';
 
     $('home-ver').textContent = `v${data.app?.version || '1.0.0'}`;
     const pill = $('top-status-pill');
-    if (inf.tunnel_running) {
+    if (egress === 'pool' && px.active) {
+      pill.dataset.state = 'ok';
+      $('top-status-text').textContent = `PX ${px.count}`;
+    } else if (inf.tunnel_running) {
       pill.dataset.state = 'ok';
       $('top-status-text').textContent = `:${inf.tunnel_port}`;
-    } else if (inf.configured) {
+    } else if (inf.configured || px.count > 0) {
       pill.dataset.state = 'warn';
       $('top-status-text').textContent = 'READY';
     } else {
@@ -274,10 +281,11 @@
       $('top-status-text').textContent = 'SETUP';
     }
 
-    $('home-greeting').textContent = inf.tunnel_running ? 'Rota Ativa' : 'OpenZaz';
+    $('home-greeting').textContent = (inf.tunnel_running || (egress === 'pool' && px.active)) ? 'Rota Ativa' : 'OpenZaz';
     const subParts = [];
     if (inf.opencode_installed) subParts.push(inf.opencode_version || 'OpenCode');
-    if (inf.configured) subParts.push(`${inf.lanes_free}/${inf.lanes_total} lanes`);
+    if (egress === 'pool') subParts.push(`Proxy Grátis (${px.count || 0})`);
+    else if (inf.configured) subParts.push(`${inf.lanes_free}/${inf.lanes_total} lanes`);
     if (gw.running) subParts.push(`GW :${gw.port}`);
     $('home-health-sub').textContent = subParts.join(' · ') || 'Termux pronto';
 
@@ -311,15 +319,26 @@
     $('qt-gw-badge').textContent = gw.running ? 'ON' : 'OFF';
     $('qt-gw-sub').textContent = gw.running ? `${gw.stats?.requests || 0} req` : ':4199';
 
-    $('home-lane-ip').textContent = inf.current_lane || 'Não configurado';
-    $('home-prefix').textContent = inf.prefix || 'Rode: infinite-termux setup';
-    const latEl = $('home-lane-lat');
-    latEl.textContent = inf.latency_ms > 0 ? `${inf.latency_ms}ms` : (inf.tunnel_running ? 'ON' : 'Standby');
-    latEl.className = 'tag ' + (inf.latency_ms > 0 || inf.tunnel_running ? 'ok' : '');
-    const pct = inf.lanes_total ? Math.round((inf.lanes_free / inf.lanes_total) * 100) : 0;
-    $('home-pool-text').textContent = `Livres: ${inf.lanes_free || 0} / ${inf.lanes_total || 0}`;
-    $('home-lane-idx').textContent = inf.current_index >= 0 ? `#${inf.current_index}` : '#—';
-    $('home-pool-fill').style.width = `${pct}%`;
+    if (egress === 'pool' || (!inf.configured && px.active)) {
+      $('home-lane-ip').textContent = px.active ? px.active.addr : 'Pool vazio (busque em Túnel)';
+      $('home-prefix').textContent = px.active ? `Proxy Grátis · ${px.active.source || ''}` : 'Proxy Pool Grátis (sem conta)';
+      const latEl = $('home-lane-lat');
+      latEl.textContent = px.active ? `${px.active.ms}ms` : 'OFF';
+      latEl.className = 'tag ' + (px.active ? 'ok' : '');
+      $('home-pool-text').textContent = `Proxies válidos: ${px.count || 0}`;
+      $('home-lane-idx').textContent = px.index >= 0 ? `#${px.index}` : '#—';
+      $('home-pool-fill').style.width = `${Math.min(100, (px.count || 0) * 5)}%`;
+    } else {
+      $('home-lane-ip').textContent = inf.current_lane || 'Não configurado';
+      $('home-prefix').textContent = inf.prefix || 'Rode: infinite-termux setup (ou use Proxy Grátis)';
+      const latEl = $('home-lane-lat');
+      latEl.textContent = inf.latency_ms > 0 ? `${inf.latency_ms}ms` : (inf.tunnel_running ? 'ON' : 'Standby');
+      latEl.className = 'tag ' + (inf.latency_ms > 0 || inf.tunnel_running ? 'ok' : '');
+      const pct = inf.lanes_total ? Math.round((inf.lanes_free / inf.lanes_total) * 100) : 0;
+      $('home-pool-text').textContent = `Livres: ${inf.lanes_free || 0} / ${inf.lanes_total || 0}`;
+      $('home-lane-idx').textContent = inf.current_index >= 0 ? `#${inf.current_index}` : '#—';
+      $('home-pool-fill').style.width = `${pct}%`;
+    }
 
     const wl = Boolean(cfg.wakelock_enabled);
     $('btn-home-wakelock').textContent = `Wake-Lock: ${wl ? 'ON' : 'OFF'}`;
@@ -337,11 +356,11 @@
       b.setAttribute('aria-pressed', String(b.dataset.target === agentTarget));
     });
 
-    const egress = cfg.egress_mode || 'infinite';
-    $('tun-mode-badge').textContent = egress === 'infinite' ? 'Infinite IPv6' : egress === 'custom' ? 'Proxy' : 'Direto';
+    $('tun-mode-badge').textContent = egress === 'infinite' ? 'Infinite IPv6' : egress === 'pool' ? 'Proxy Grátis' : egress === 'custom' ? 'Proxy' : 'Direto';
     document.querySelectorAll('#egress-mode-tabs button').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.egress === egress));
     });
+    renderProxyPool(px);
     $('egress-custom-box').hidden = egress !== 'custom';
     $('sel-custom-type').value = cfg.custom_proxy_type || 'http';
     $('inp-custom-proxy').value = cfg.custom_proxy_addr || '';
@@ -450,6 +469,43 @@
         </div>
       `).join('');
     } catch {}
+  }
+
+  function renderProxyPool(px) {
+    if (!px) return;
+    $('px-count-tag').textContent = `${px.count || 0} ok`;
+    $('px-count-tag').className = 'tag ' + ((px.count || 0) > 0 ? 'ok' : '');
+    const job = px.job || {};
+    $('px-progress').hidden = !job.running && !job.message;
+    if (job.running) {
+      const pct = job.target ? Math.min(100, Math.round((job.approved / job.target) * 100)) : 20;
+      $('px-fill').style.width = `${Math.max(8, pct)}%`;
+      $('px-job-msg').textContent = `Testados ${job.tested}/${job.candidates || '…'} · Aprovados ${job.approved}/${job.target}`;
+      clearTimeout(pxPollTimer);
+      pxPollTimer = setTimeout(() => apiGet('/api/proxies').then(r => { renderProxyPool(r); if (!r.job?.running) refreshState(); }).catch(() => {}), 1000);
+    } else if (job.message) {
+      $('px-fill').style.width = '100%';
+      $('px-job-msg').textContent = job.message;
+    }
+
+    const key = JSON.stringify([px.index, (px.items || []).map(i => [i.addr, i.ms])]);
+    if (key === lastPxKey) return;
+    lastPxKey = key;
+    const activeAddr = px.active?.addr || '';
+    $('px-list').innerHTML = (px.items || []).map((it, idx) => `
+      <button type="button" class="lane-item ${it.addr === activeAddr ? 'cur' : ''}" data-px-addr="${esc(it.addr)}">
+        <span class="mono">#${idx} · ${esc(it.addr)}</span>
+        <span class="tag ${it.addr === activeAddr ? 'ok' : ''}">${it.addr === activeAddr ? `ATIVO · ${it.ms}ms` : `${it.ms}ms`}</span>
+      </button>
+    `).join('') || '<small class="muted">Toque em Buscar Proxies para testar e preencher o pool grátis.</small>';
+
+    $('px-list').querySelectorAll('[data-px-addr]').forEach(b => {
+      b.onclick = async () => {
+        const r = await apiPost('/api/proxies/select', { addr: b.dataset.pxAddr });
+        toast(r.ok ? r.message : r.error, !r.ok);
+        refreshState();
+      };
+    });
   }
 
   async function loadLanes() {
@@ -967,7 +1023,39 @@
       refreshState();
     };
 
-    $('btn-copy-lane').onclick = () => copyText(appState?.infinite?.current_lane || '');
+    $('btn-px-harvest').onclick = async () => {
+      toast('Buscando e testando proxies em opencode.ai…');
+      const r = await apiPost('/api/proxies/harvest', { region: 'all', target: 15, max_ms: 4000 });
+      if (r.ok) {
+        await apiPost('/api/settings', { egress_mode: 'pool' });
+        refreshState();
+      } else toast(r.error, true);
+    };
+    $('btn-px-harvest-br').onclick = async () => {
+      toast('Buscando proxies BR…');
+      const r = await apiPost('/api/proxies/harvest', { region: 'br', target: 12, max_ms: 4000 });
+      if (r.ok) {
+        await apiPost('/api/settings', { egress_mode: 'pool' });
+        refreshState();
+      } else toast(r.error, true);
+    };
+    $('btn-px-rotate').onclick = async () => {
+      const r = await apiPost('/api/proxies/rotate', { mark_fail: false });
+      toast(r.ok ? r.message : r.error, !r.ok);
+      refreshState();
+    };
+    $('btn-px-stop').onclick = async () => {
+      if (appState?.proxies?.job?.running) {
+        const r = await apiPost('/api/proxies/stop');
+        toast(r.message);
+      } else {
+        const r = await apiPost('/api/proxies/clear');
+        toast(r.message);
+      }
+      refreshState();
+    };
+
+    $('btn-copy-lane').onclick = () => copyText($('home-lane-ip').textContent || '');
     $('btn-home-test5').onclick = () => { switchTab('tunnel'); startLaneTest(5); };
     $('btn-home-wakelock').onclick = async () => {
       const r = await apiPost('/api/wakelock', { enabled: !Boolean(appState?.settings?.wakelock_enabled) });

@@ -134,12 +134,13 @@ class ComplexGateway:
                     self._mark_cooldown(model, 120.0)
                     with self._lock:
                         self._stats["failovers"] += 1
-                    if auto_hop and not hopped and self._bridge.profile()["configured"]:
+                    if auto_hop and not hopped:
                         hopped = True
-                        self._bridge.hop_lane(mark_previous_spent=True, verify=False)
-                        proxy_url = self._bridge.active_proxy_url()
-                        with self._lock:
-                            self._stats["rotations"] += 1
+                        hop_res = self._bridge.hop_lane(mark_previous_spent=True, verify=False)
+                        if hop_res.get("ok"):
+                            proxy_url = self._bridge.active_proxy_url()
+                            with self._lock:
+                                self._stats["rotations"] += 1
             except Exception as exc:
                 append_log(GATEWAY_LOG, f"ERR {model}: {exc}")
                 self._mark_cooldown(model, 45.0)

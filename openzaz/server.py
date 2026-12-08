@@ -21,6 +21,7 @@ from .ascii_themes import ASCII_THEMES
 from .gateway import ComplexGateway
 from .infinite_bridge import InfiniteBridge
 from .marketplace import Marketplace
+from .proxy_pool import ProxyPool
 from .paths import (
     APP_LOG,
     GATEWAY_LOG,
@@ -44,7 +45,8 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 class AppController:
     def __init__(self) -> None:
         ensure_app_dirs()
-        self.bridge = InfiniteBridge()
+        self.proxies = ProxyPool()
+        self.bridge = InfiniteBridge(proxy_pool=self.proxies)
         self.market = Marketplace()
         self.gateway = ComplexGateway(self.bridge)
         self.started_at = time.time()
@@ -55,6 +57,7 @@ class AppController:
             "app": {"name": APP_NAME, "author": AUTHOR, "version": VERSION, "uptime_s": int(time.time() - self.started_at)},
             "settings": load_settings(),
             "infinite": self.bridge.snapshot(),
+            "proxies": self.proxies.status(),
             "gateway": self.gateway.status(),
             "agents": agents_mod.status(),
             "events": recent_events(25),
@@ -178,6 +181,8 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(prompts_mod.poll_job(q1("job_id", "")))
                 elif path == "/api/gateway/status":
                     self._send_json({"ok": True, "gateway": ctrl.gateway.status()})
+                elif path == "/api/proxies":
+                    self._send_json(ctrl.proxies.status())
                 else:
                     self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
             except Exception as exc:
@@ -247,6 +252,26 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(prompts_mod.start_job(prompt=str(body.get("prompt") or ""), target=str(body.get("target") or ""), model=str(body.get("model") or ""), lang=str(body.get("lang") or "pt"), mode=str(body.get("mode") or "standard")))
                 elif path == "/api/prompts/abort":
                     self._send_json(prompts_mod.abort_job(str(body.get("job_id") or "")))
+                elif path == "/api/proxies/harvest":
+                    self._send_json(
+                        ctrl.proxies.start_harvest(
+                            region=str(body.get("region") or "all"),
+                            target=int(body.get("target") or 15),
+                            max_ms=int(body.get("max_ms") or 4000),
+                            custom_text=str(body.get("custom_text") or ""),
+                        )
+                    )
+                elif path == "/api/proxies/stop":
+                    self._send_json(ctrl.proxies.stop_harvest())
+                elif path == "/api/proxies/select":
+                    res = ctrl.proxies.select(str(body.get("addr") or ""))
+                    if res.get("ok"):
+                        save_settings({"egress_mode": "pool"})
+                    self._send_json(res)
+                elif path == "/api/proxies/rotate":
+                    self._send_json(ctrl.proxies.rotate(mark_fail=bool(body.get("mark_fail", False))))
+                elif path == "/api/proxies/clear":
+                    self._send_json(ctrl.proxies.clear())
                 else:
                     self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
             except Exception as exc:
