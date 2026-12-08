@@ -18,8 +18,7 @@ from typing import Any
 
 from .paths import (
     HOME,
-    INFINITE_CONFIG_DIR,
-    INFINITE_DATA_DIR,
+    INFINITE_OPENCODE_CONFIG_DIR,
     INFINITE_UI_ROOT,
     OPENCODE_CONFIG_DIR,
     load_settings,
@@ -51,7 +50,7 @@ class OpenCodeClient:
 
     def _service_json_paths(self, profile: str) -> list[Path]:
         std = OPENCODE_CONFIG_DIR / "service-stable.json"
-        inf = INFINITE_CONFIG_DIR / "service-stable.json"
+        inf = INFINITE_OPENCODE_CONFIG_DIR / "service-stable.json"
         return [inf, std] if profile == "infinite" else [std, inf]
 
     def _profile_env(self, profile: str) -> dict[str, str]:
