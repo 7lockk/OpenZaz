@@ -6,7 +6,6 @@
 
 **by Zaz**
 
-**Client OpenZaz**
 
 </div>
 
