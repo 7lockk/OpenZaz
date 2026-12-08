@@ -25,6 +25,7 @@ from .local_skills import LocalSkillsManager
 from .marketplace import Marketplace
 from .opencode_client import OpenCodeClient
 from .proxy_pool import ProxyPool
+from .tor_bridge import TorBridge
 from .paths import (
     APP_LOG,
     GATEWAY_LOG,
@@ -48,7 +49,8 @@ class AppController:
     def __init__(self) -> None:
         ensure_app_dirs()
         self.proxies = ProxyPool()
-        self.bridge = InfiniteBridge(proxy_pool=self.proxies)
+        self.tor = TorBridge()
+        self.bridge = InfiniteBridge(proxy_pool=self.proxies, tor_bridge=self.tor)
         self.chat = OpenCodeClient(bridge=self.bridge)
         self.adb = AdbBridge()
         self.android_re = AndroidREModule()
@@ -72,6 +74,7 @@ class AppController:
             "android_re": self.android_re.status(adb_connected=bool(adb_st.get("connected"))),
             "appsec": self.appsec.status(),
             "proxies": self.proxies.status(),
+            "tor": self.tor.status(),
             "gateway": self.gateway.status(),
             "guard": self.guard.status(),
             "agents": agents_mod.status(),
@@ -96,6 +99,10 @@ class AppController:
             pass
         try:
             self.gateway.stop()
+        except Exception:
+            pass
+        try:
+            self.tor.stop()
         except Exception:
             pass
         try:
@@ -232,6 +239,8 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json({"ok": True, "guard": ctrl.guard.status()})
                 elif path == "/api/proxies":
                     self._send_json(ctrl.proxies.status())
+                elif path == "/api/tor/status":
+                    self._send_json(ctrl.tor.status())
                 elif path == "/api/adb/status":
                     self._send_json(ctrl.adb.status())
                 elif path == "/api/re/status":
@@ -361,6 +370,20 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(res)
                 elif path == "/api/proxies/clear":
                     self._send_json(ctrl.proxies.clear())
+                elif path == "/api/tor/install":
+                    self._send_json(ctrl.tor.install())
+                elif path == "/api/tor/start":
+                    res = ctrl.tor.start()
+                    if res.get("ok"):
+                        save_settings({"egress_mode": "tor"})
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/tor/stop":
+                    res = ctrl.tor.stop()
+                    ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/tor/newnym":
+                    self._send_json(ctrl.tor.new_identity())
                 elif path == "/api/chat/connect":
                     self._send_json(ctrl.chat.bootstrap(profile=body.get("profile")))
                 elif path == "/api/chat/sessions/new":

@@ -13,7 +13,7 @@
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
   <link rel="stylesheet" href="amoled.css?v=17">
   <script src="chat.js?v=14" defer></script>
-  <script src="app.js?v=17" defer></script>
+  <script src="app.js?v=18" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -288,13 +288,28 @@
           <div class="pills" id="egress-mode-tabs">
             <button type="button" data-egress="direct" aria-pressed="true">Direto</button>
             <button type="button" data-egress="pool" aria-pressed="false">Proxy Grátis</button>
-            <button type="button" data-egress="custom" aria-pressed="false">Proxy Próprio</button>
+            <button type="button" data-egress="tor" aria-pressed="false">Tor</button>
+            <button type="button" data-egress="custom" aria-pressed="false">Próprio</button>
+          </div>
+          <div id="egress-tor-box" hidden style="margin-top:10px">
+            <div class="row-between" style="margin-bottom:8px">
+              <span class="muted">Tor local (SOCKS5 sem root)</span>
+              <span class="tag" id="tor-status-tag">OFF</span>
+            </div>
+            <div id="tor-install-box" hidden style="margin-bottom:8px">
+              <button type="button" class="btn neon full" id="btn-tor-install">Instalar Tor (Termux)</button>
+            </div>
+            <div id="tor-controls" class="grid2" hidden>
+              <button type="button" class="btn neon" id="btn-tor-toggle">Iniciar Tor</button>
+              <button type="button" class="btn" id="btn-tor-newnym">Novo IP (Tor)</button>
+            </div>
           </div>
           <div id="egress-custom-box" hidden style="margin-top:10px">
             <div class="row-gap">
               <select id="sel-custom-type" class="field" style="max-width:110px">
                 <option value="http">HTTP</option>
                 <option value="socks5">SOCKS5</option>
+                <option value="socks4">SOCKS4</option>
               </select>
               <input id="inp-custom-proxy" class="field" placeholder="127.0.0.1:10808">
             </div>
@@ -302,7 +317,7 @@
           </div>
           <div class="grid2" style="margin-top:12px">
             <button type="button" class="btn neon" id="btn-tun-probe">Testar IP</button>
-            <button type="button" class="btn" id="btn-tun-hop">Trocar Proxy</button>
+            <button type="button" class="btn" id="btn-tun-hop">Trocar Rota</button>
           </div>
           <div class="kv-grid" id="tun-info-kv"></div>
         </article>
@@ -310,17 +325,24 @@
         <article class="panel">
           <div class="row-between">
             <div>
-              <span class="kicker">SEM CONTA · TESTADO NO OPENCODE.AI</span>
+              <span class="kicker">HTTP + SOCKS5 + SOCKS4 · TESTADO NO OPENCODE.AI</span>
               <h2>Proxy Pool Grátis</h2>
             </div>
             <span class="tag" id="px-count-tag">0</span>
           </div>
           <div class="grid2" style="margin-top:10px">
             <button type="button" class="btn neon" id="btn-px-harvest">Buscar Proxies</button>
-            <button type="button" class="btn" id="btn-px-harvest-br">Só Brasil</button>
+            <button type="button" class="btn" id="btn-px-harvest-br">Buscar BR+</button>
             <button type="button" class="btn" id="btn-px-rotate">Próximo Proxy</button>
             <button type="button" class="btn bad" id="btn-px-stop">Parar / Limpar</button>
           </div>
+          <details class="chat-details" style="margin-top:10px">
+            <summary><span>Colar lista manual (HTTP / SOCKS5)</span><span>▼</span></summary>
+            <div style="padding:10px">
+              <textarea id="px-import-text" class="field area mono" rows="3" placeholder="socks5://1.2.3.4:1080&#10;5.6.7.8:8080" spellcheck="false"></textarea>
+              <button type="button" class="btn neon full" id="btn-px-import" style="margin-top:8px">Validar e Importar</button>
+            </div>
+          </details>
           <div id="px-progress" hidden style="margin-top:10px">
             <div class="track"><div class="fill" id="px-fill"></div></div>
             <small id="px-job-msg" class="muted"></small>

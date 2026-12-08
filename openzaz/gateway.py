@@ -14,6 +14,7 @@ from typing import Any
 from .infinite_bridge import InfiniteBridge
 from .limit_guard import is_wall_http
 from .paths import APP_DATA_DIR, GATEWAY_LOG, append_log, atomic_write_json, load_settings, record_event
+from .proxy_pool import socks4a_tunnel_socket, socks5_tunnel_socket
 
 STATE_FILE = APP_DATA_DIR / "gateway_cooldowns.json"
 PRIMARY_BASES: tuple[str, ...] = (
@@ -103,9 +104,25 @@ class ComplexGateway:
         port = p.port or (443 if p.scheme == "https" else 80)
         path = p.path + (f"?{p.query}" if p.query else "")
         ctx = ssl.create_default_context()
+        if proxy_url and proxy_url.startswith(("socks5://", "socks5h://", "socks4://", "socks4a://")):
+            pp = urllib.parse.urlparse(proxy_url)
+            phost = pp.hostname or "127.0.0.1"
+            pport = pp.port or 1080
+            raw = (
+                socks4a_tunnel_socket(phost, pport, host, port, timeout=timeout)
+                if proxy_url.startswith("socks4")
+                else socks5_tunnel_socket(phost, pport, host, port, timeout=timeout)
+            )
+            if p.scheme == "https":
+                conn: http.client.HTTPConnection = http.client.HTTPSConnection(host, port, timeout=timeout, context=ctx)
+                conn.sock = ctx.wrap_socket(raw, server_hostname=host)
+            else:
+                conn = http.client.HTTPConnection(host, port, timeout=timeout)
+                conn.sock = raw
+            return conn, path
         if proxy_url and proxy_url.startswith(("http://", "https://")):
             pp = urllib.parse.urlparse(proxy_url)
-            conn: http.client.HTTPConnection = http.client.HTTPSConnection(
+            conn = http.client.HTTPSConnection(
                 pp.hostname or "127.0.0.1",
                 pp.port or 8080,
                 timeout=timeout,

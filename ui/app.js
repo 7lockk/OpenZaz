@@ -210,16 +210,20 @@
   function renderState(data) {
     const inf = data.infinite || {};
     const px = data.proxies || {};
+    const tor = data.tor || {};
     const gw = data.gateway || {};
     const cfg = data.settings || {};
     const ag = data.agents || {};
     const rawEgress = cfg.egress_mode || 'direct';
-    const egress = ['direct', 'pool', 'custom'].includes(rawEgress) ? rawEgress : 'direct';
+    const egress = ['direct', 'pool', 'tor', 'custom'].includes(rawEgress) ? rawEgress : 'direct';
     const chatLive = Boolean(data.chat?.connected || inf.opencode_web_running);
 
     $('home-ver').textContent = `v${data.app?.version || '1.0.0'}`;
     const pill = $('top-status-pill');
-    if (egress === 'pool' && px.active) {
+    if (egress === 'tor' && tor.running) {
+      pill.dataset.state = 'ok';
+      $('top-status-text').textContent = 'TOR ON';
+    } else if (egress === 'pool' && px.active) {
       pill.dataset.state = 'ok';
       $('top-status-text').textContent = `PX ${px.count}`;
     } else if (chatLive) {
@@ -236,7 +240,8 @@
     $('home-greeting').textContent = 'OpenZaz';
     const subParts = [];
     if (inf.opencode_installed) subParts.push(inf.opencode_version || 'OpenCode');
-    if (egress === 'pool' && px.active) subParts.push(`Proxy Grátis (${px.count || 0})`);
+    if (egress === 'tor' && tor.running) subParts.push('Tor SOCKS5');
+    else if (egress === 'pool' && px.active) subParts.push(`Proxy Grátis (${px.count || 0})`);
     else if (egress === 'custom' && cfg.custom_proxy_addr) subParts.push('Proxy Próprio');
     else subParts.push('Conexão direta');
     if (gw.running) subParts.push(`GW :${gw.port}`);
@@ -275,9 +280,18 @@
     $('qt-gw-badge').textContent = gw.running ? 'ON' : 'OFF';
     $('qt-gw-sub').textContent = gw.running ? `${gw.stats?.requests || 0} req` : ':4199';
 
-    if (egress === 'pool' && px.active) {
+    if (egress === 'tor' && tor.running) {
+      $('home-lane-ip').textContent = `127.0.0.1:${tor.socks_port || 9055}`;
+      $('home-prefix').textContent = 'Tor SOCKS5 local · circuito rotativo';
+      const latEl = $('home-lane-lat');
+      latEl.textContent = inf.latency_ms > 0 ? `${inf.latency_ms}ms` : 'Tor ON';
+      latEl.className = 'tag ok';
+      $('home-pool-text').textContent = `Circuitos Tor: ${tor.hops || 0} trocas`;
+      $('home-lane-idx').textContent = 'TOR';
+      $('home-pool-fill').style.width = '100%';
+    } else if (egress === 'pool' && px.active) {
       $('home-lane-ip').textContent = px.active.addr;
-      $('home-prefix').textContent = `Proxy Grátis · ${px.active.source || 'opencode.ai'}`;
+      $('home-prefix').textContent = `${String(px.active.proto || 'http').toUpperCase()} · ${px.active.source || 'opencode.ai'}`;
       const latEl = $('home-lane-lat');
       latEl.textContent = `${px.active.ms}ms`;
       latEl.className = 'tag ok';
@@ -320,16 +334,21 @@
       b.setAttribute('aria-pressed', String(b.dataset.target === agentTarget));
     });
 
-    $('tun-mode-badge').textContent = egress === 'pool' ? 'Proxy Grátis' : egress === 'custom' ? 'Proxy Próprio' : 'Direto';
+    $('tun-mode-badge').textContent = egress === 'tor' ? 'Tor' : egress === 'pool' ? 'Proxy Grátis' : egress === 'custom' ? 'Proxy Próprio' : 'Direto';
     document.querySelectorAll('#egress-mode-tabs button').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.egress === egress));
     });
     renderProxyPool(px);
+    renderTor(tor, egress === 'tor');
     $('egress-custom-box').hidden = egress !== 'custom';
     $('sel-custom-type').value = cfg.custom_proxy_type || 'http';
     $('inp-custom-proxy').value = cfg.custom_proxy_addr || '';
 
-    const activeProxyStr = egress === 'pool' && px.active ? px.active.addr : (egress === 'custom' && cfg.custom_proxy_addr ? cfg.custom_proxy_addr : 'Direto');
+    const activeProxyStr = egress === 'tor'
+      ? (tor.running ? `socks5h://127.0.0.1:${tor.socks_port || 9055}` : 'Tor parado')
+      : egress === 'pool' && px.active
+        ? `${String(px.active.proto || 'http').toUpperCase()} ${px.active.addr}`
+        : (egress === 'custom' && cfg.custom_proxy_addr ? cfg.custom_proxy_addr : 'Direto');
     const tunKvKey = `${egress}|${activeProxyStr}|${inf.exit_ip}|${inf.latency_ms}|${px.count}`;
     if (tunKvKey !== lastTunKvKey) {
       lastTunKvKey = tunKvKey;
@@ -431,16 +450,20 @@
       $('px-job-msg').textContent = job.message;
     }
 
-    const key = JSON.stringify([px.index, (px.items || []).map(i => [i.addr, i.ms])]);
+    const key = JSON.stringify([px.index, (px.items || []).map(i => [i.proto, i.addr, i.ms])]);
     if (key === lastPxKey) return;
     lastPxKey = key;
-    const activeAddr = px.active?.addr || '';
-    $('px-list').innerHTML = (px.items || []).map((it, idx) => `
-      <button type="button" class="lane-item ${it.addr === activeAddr ? 'cur' : ''}" data-px-addr="${esc(it.addr)}">
-        <span class="mono">#${idx} · ${esc(it.addr)}</span>
-        <span class="tag ${it.addr === activeAddr ? 'ok' : ''}">${it.addr === activeAddr ? `ATIVO · ${it.ms}ms` : `${it.ms}ms`}</span>
-      </button>
-    `).join('') || '<small class="muted">Toque em Buscar Proxies para testar e preencher o pool grátis.</small>';
+    const activeUrl = px.active?.url || px.active?.addr || '';
+    $('px-list').innerHTML = (px.items || []).map((it, idx) => {
+      const isCur = (it.url || it.addr) === activeUrl;
+      const proto = String(it.proto || 'http').toUpperCase();
+      return `
+        <button type="button" class="lane-item ${isCur ? 'cur' : ''}" data-px-addr="${esc(it.url || it.addr)}">
+          <span class="mono">#${idx} [${proto}] ${esc(it.addr)}</span>
+          <span class="tag ${isCur ? 'ok' : ''}">${isCur ? `ATIVO · ${it.ms}ms` : `${it.ms}ms`}</span>
+        </button>
+      `;
+    }).join('') || '<small class="muted">Toque em Buscar Proxies (HTTP + SOCKS5) ou ative o modo Tor acima.</small>';
 
     $('px-list').querySelectorAll('[data-px-addr]').forEach(b => {
       b.onclick = async () => {
@@ -749,21 +772,57 @@
     }
 
     $('btn-px-harvest').onclick = async () => {
-      toast('Buscando e testando proxies em opencode.ai…');
-      const r = await apiPost('/api/proxies/harvest', { region: 'all', target: 15, max_ms: 4000 });
+      toast('Buscando proxies HTTP + SOCKS5 em opencode.ai…');
+      const r = await apiPost('/api/proxies/harvest', { region: 'all', target: 15, max_ms: 4500 });
       if (r.ok) {
         await apiPost('/api/settings', { egress_mode: 'pool' });
         refreshState();
       } else toast(r.error, true);
     };
     $('btn-px-harvest-br').onclick = async () => {
-      toast('Buscando proxies BR…');
-      const r = await apiPost('/api/proxies/harvest', { region: 'br', target: 12, max_ms: 4000 });
+      toast('Buscando proxies BR + fallback global…');
+      const r = await apiPost('/api/proxies/harvest', { region: 'br', target: 12, max_ms: 4500 });
       if (r.ok) {
         await apiPost('/api/settings', { egress_mode: 'pool' });
         refreshState();
       } else toast(r.error, true);
     };
+    if ($('btn-px-import')) {
+      $('btn-px-import').onclick = async () => {
+        const txt = $('px-import-text')?.value.trim() || '';
+        if (!txt) return toast('Cole pelo menos um proxy (ip:porta).', true);
+        toast('Validando lista manual em opencode.ai…');
+        const r = await apiPost('/api/proxies/harvest', { region: 'all', target: 30, max_ms: 5000, custom_text: txt });
+        if (r.ok) {
+          await apiPost('/api/settings', { egress_mode: 'pool' });
+          refreshState();
+        } else toast(r.error, true);
+      };
+    }
+    if ($('btn-tor-install')) {
+      $('btn-tor-install').onclick = async () => {
+        toast('Instalando Tor no Termux…');
+        const r = await apiPost('/api/tor/install', {});
+        toast(r.message || r.error, !r.ok);
+        refreshState();
+      };
+    }
+    if ($('btn-tor-toggle')) {
+      $('btn-tor-toggle').onclick = async () => {
+        const on = Boolean(appState?.tor?.running);
+        toast(on ? 'Parando Tor…' : 'Conectando na rede Tor (pode levar ~15s)…');
+        const r = await apiPost(on ? '/api/tor/stop' : '/api/tor/start', {});
+        toast(r.message || r.error, !r.ok);
+        refreshState();
+      };
+    }
+    if ($('btn-tor-newnym')) {
+      $('btn-tor-newnym').onclick = async () => {
+        const r = await apiPost('/api/tor/newnym', {});
+        toast(r.message || r.error, !r.ok);
+        refreshState();
+      };
+    }
     $('btn-px-rotate').onclick = async () => {
       const r = await apiPost('/api/proxies/rotate', { mark_fail: false });
       toast(r.ok ? r.message : r.error, !r.ok);
@@ -800,7 +859,11 @@
       toast('Proxy salvo.');
       refreshState();
     };
-    $('btn-tun-hop').onclick = () => $('btn-px-rotate').click();
+    $('btn-tun-hop').onclick = async () => {
+      const r = await apiPost('/api/tunnel/hop', { mark_spent: false, verify: false });
+      toast(r.ok ? r.message : r.error, !r.ok);
+      refreshState();
+    };
     $('btn-tun-probe').onclick = async () => {
       toast('Testando saída…');
       const r = await apiPost('/api/tunnel/probe');
@@ -1000,6 +1063,37 @@
         toast(r.ok ? 'Proteção aplicada!' : (r.error || 'Erro'), !r.ok);
       };
     }
+  }
+
+  let torPollTimer = 0;
+  function renderTor(tor, visible) {
+    const box = $('egress-tor-box');
+    if (!box || !tor) return;
+    box.hidden = !visible;
+    if (!visible) return;
+    const tag = $('tor-status-tag');
+    const job = tor.install_job || {};
+    if (job.running) {
+      if (tag) { tag.textContent = 'INSTALANDO…'; tag.className = 'tag warn'; }
+      if ($('tor-install-box')) $('tor-install-box').hidden = true;
+      if ($('tor-controls')) $('tor-controls').hidden = true;
+      clearTimeout(torPollTimer);
+      torPollTimer = setTimeout(refreshState, 2200);
+      return;
+    }
+    if (!tor.installed) {
+      if (tag) { tag.textContent = 'NÃO INSTALADO'; tag.className = 'tag bad'; }
+      if ($('tor-install-box')) $('tor-install-box').hidden = false;
+      if ($('tor-controls')) $('tor-controls').hidden = true;
+      return;
+    }
+    if ($('tor-install-box')) $('tor-install-box').hidden = true;
+    if ($('tor-controls')) $('tor-controls').hidden = false;
+    if (tag) {
+      tag.textContent = tor.running ? `ON :${tor.socks_port || 9055}` : 'PARADO';
+      tag.className = 'tag ' + (tor.running ? 'ok' : '');
+    }
+    if ($('btn-tor-toggle')) $('btn-tor-toggle').textContent = tor.running ? 'Parar Tor' : 'Iniciar Tor';
   }
 
   let adbPollTimer = 0;

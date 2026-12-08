@@ -68,9 +68,10 @@ def _port_open(host: str, port: int, timeout: float = 0.35) -> bool:
 
 
 class InfiniteBridge:
-    def __init__(self, proxy_pool: Any = None) -> None:
+    def __init__(self, proxy_pool: Any = None, tor_bridge: Any = None) -> None:
         self._lock = threading.RLock()
         self._proxy_pool = proxy_pool
+        self._tor = tor_bridge
         self._tunnel_proc: subprocess.Popen[str] | None = None
         self._tunnel_port: int | None = None
         self._tunnel_started_at: float = 0.0
@@ -300,12 +301,14 @@ class InfiniteBridge:
 
     def active_proxy_url(self) -> str | None:
         cfg = load_settings()
-        mode = str(cfg.get("egress_mode") or "infinite").lower()
+        mode = str(cfg.get("egress_mode") or "direct").lower()
         if mode == "infinite":
             with self._lock:
                 if self.tunnel_running() and self._tunnel_port:
                     return f"http://127.0.0.1:{self._tunnel_port}"
             return None
+        if mode == "tor":
+            return self._tor.active_url() if self._tor is not None else None
         if mode == "pool":
             return self._proxy_pool.active_url() if self._proxy_pool is not None else None
         if mode == "custom":
@@ -313,39 +316,57 @@ class InfiniteBridge:
             ptype = str(cfg.get("custom_proxy_type") or "http").strip().lower()
             if not addr:
                 return None
-            return addr if "://" in addr else f"{ptype}://{addr}"
+            if "://" in addr:
+                return addr
+            scheme = "socks5h" if ptype == "socks5" else ("socks4a" if ptype == "socks4" else ptype)
+            return f"{scheme}://{addr}"
         return None
 
-    def probe_exit_ip(self, proxy_url: str | None = None, timeout: float = 10.0) -> dict[str, Any]:
+    def probe_exit_ip(self, proxy_url: str | None = None, timeout: float = 12.0) -> dict[str, Any]:
         curl = which_bin("curl")
         if not curl:
             return {"ok": False, "error": "curl ausente."}
+        cfg = load_settings()
+        mode = str(cfg.get("egress_mode") or "direct").lower()
         proxy = proxy_url or self.active_proxy_url()
-        url = "https://ipv6.icanhazip.com" if proxy else "https://api.ipify.org"
-        cmd = [curl, "-sS", "--max-time", str(int(timeout)), "-w", "\n%{time_total}"]
-        if proxy:
-            cmd.extend(["--proxy", proxy])
-        cmd.append(url)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 2)
-            if proc.returncode != 0:
-                return {"ok": False, "error": (proc.stderr or "falha").strip()[:140]}
-            lines = proc.stdout.strip().splitlines()
-            if not lines:
-                return {"ok": False, "error": "resposta vazia"}
-            ip_str = lines[0].strip()
-            ms = int(float(lines[-1]) * 1000) if len(lines) > 1 else 0
-            ipaddress.ip_address(ip_str)
-            with self._lock:
-                self._last_exit_ip = ip_str
-                self._last_latency_ms = ms
-            return {"ok": True, "ip": ip_str, "ms": ms, "proxy": proxy or "direct"}
-        except Exception as exc:
-            return {"ok": False, "error": str(exc)[:140]}
+        # Use IPv6 endpoint only for IPv6 WireGuard tunnel; IPv4/SOCKS5/Tor proxies use ipify/icanhazip
+        urls = (
+            ["https://ipv6.icanhazip.com", "https://api64.ipify.org"]
+            if (mode == "infinite" and proxy)
+            else ["https://api.ipify.org", "https://ipv4.icanhazip.com"]
+        )
+        last_err = "falha"
+        for url in urls:
+            cmd = [curl, "-sS", "--max-time", str(int(timeout)), "-w", "\n%{time_total}"]
+            if proxy:
+                cmd.extend(["--proxy", proxy])
+            cmd.append(url)
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 2)
+                if proc.returncode != 0:
+                    last_err = (proc.stderr or "falha").strip()[:140]
+                    continue
+                lines = proc.stdout.strip().splitlines()
+                if not lines:
+                    last_err = "resposta vazia"
+                    continue
+                ip_str = lines[0].strip()
+                ms = int(float(lines[-1]) * 1000) if len(lines) > 1 else 0
+                ipaddress.ip_address(ip_str)
+                with self._lock:
+                    self._last_exit_ip = ip_str
+                    self._last_latency_ms = ms
+                return {"ok": True, "ip": ip_str, "ms": ms, "proxy": proxy or "direct"}
+            except Exception as exc:
+                last_err = str(exc)[:140]
+        return {"ok": False, "error": last_err}
 
     def hop_lane(self, *, lane_index: int | None = None, mark_previous_spent: bool = True, verify: bool = True) -> dict[str, Any]:
         cfg = load_settings()
-        if str(cfg.get("egress_mode") or "infinite").lower() == "pool" and self._proxy_pool is not None:
+        mode = str(cfg.get("egress_mode") or "direct").lower()
+        if mode == "tor" and self._tor is not None:
+            return self._tor.new_identity()
+        if mode == "pool" and self._proxy_pool is not None:
             return self._proxy_pool.rotate(mark_fail=mark_previous_spent)
         prof = self.profile()
         if not prof["configured"] or not prof["lanes"]:

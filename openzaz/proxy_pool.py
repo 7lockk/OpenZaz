@@ -1,13 +1,14 @@
 # openzaz/openzaz/proxy_pool.py
-# Python 3.11+ / proxy_pool.py / Termux Android ARM64 / OpenZaz [by Zaz]
+# Python 3.11+ / proxy_pool.py / Termux Android ARM64 / OpenZaz
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import http.client
 import ipaddress
 import json
 import re
+import socket
 import ssl
+import struct
 import threading
 import time
 import urllib.request
@@ -16,24 +17,34 @@ from typing import Any
 from .paths import APP_DATA_DIR, atomic_write_json, ensure_app_dirs, record_event
 
 POOL_FILE = APP_DATA_DIR / "proxy_pool.json"
-USER_AGENT = "OpenZaz/1.0"
+USER_AGENT = "Mozilla/5.0 (Linux; Android 14) OpenZaz/1.0"
 BURNT_COOLDOWN_SECONDS = 15 * 60
 
-BR_SOURCES: tuple[tuple[str, str, str], ...] = (
-    ("ProxyScrape BR", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=10000&country=BR&ssl=all&anonymity=all", "text"),
-    ("ProxySpace BR", "https://proxyspace.pro/country/br/http.txt", "text"),
-    ("Proxifly BR", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/BR/data.txt", "text"),
-    ("Geonode BR", "https://proxylist.geonode.com/api/proxy-list?limit=300&page=1&sort_by=lastChecked&sort_type=desc&protocols=http,https&country=BR", "geonode"),
+# (name, protocol, url, fmt)
+GLOBAL_SOURCES: tuple[tuple[str, str, str, str], ...] = (
+    ("Proxifly SOCKS5", "socks5", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/socks5/data.txt", "text"),
+    ("ProxyScrape SOCKS5", "socks5", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks5&timeout=10000&country=all", "text"),
+    ("ProxyScrape HTTP", "http", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=10000&country=all&ssl=yes&anonymity=all", "text"),
+    ("Proxifly HTTP", "http", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/http/data.txt", "text"),
+    ("TheSpeedX SOCKS5", "socks5", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt", "text"),
+    ("Monosans SOCKS5", "socks5", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt", "text"),
+    ("TheSpeedX HTTP", "http", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", "text"),
+    ("Monosans HTTP", "http", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt", "text"),
+    ("Vakhov SOCKS5", "socks5", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/socks5.txt", "text"),
+    ("Vakhov HTTP", "http", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/http.txt", "text"),
+    ("Hookzof SOCKS5", "socks5", "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt", "text"),
+    ("ProxyScrape SOCKS4", "socks4", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks4&timeout=10000&country=all", "text"),
+    ("Komutan HTTP", "http", "https://raw.githubusercontent.com/komutan234/Proxy-List-Free/main/proxies/http.txt", "text"),
 )
 
-GLOBAL_SOURCES: tuple[tuple[str, str, str], ...] = (
-    ("ProxyScrape", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=8000&country=all&ssl=yes&anonymity=all", "text"),
-    ("Proxifly HTTP", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt", "text"),
-    ("ProxySpace", "https://proxyspace.pro/http.txt", "text"),
-    ("Geonode", "https://proxylist.geonode.com/api/proxy-list?limit=300&page=1&sort_by=lastChecked&sort_type=desc&protocols=http,https", "geonode"),
+BR_SOURCES: tuple[tuple[str, str, str, str], ...] = (
+    ("Proxifly BR", "http", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/BR/data.txt", "text"),
+    ("ProxyScrape BR SOCKS5", "socks5", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=socks5&timeout=10000&country=BR", "text"),
+    ("ProxyScrape BR HTTP", "http", "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=10000&country=BR&ssl=all&anonymity=all", "text"),
+    ("Geonode BR", "socks5", "https://proxylist.geonode.com/api/proxy-list?limit=150&page=1&sort_by=lastChecked&sort_type=desc&protocols=socks5,http,https&country=BR", "geonode"),
 )
 
-_IP_PORT_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})\b")
+_TYPED_PROXY_RE = re.compile(r"(?:(https?|socks5h?|socks4a?)://)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})", re.IGNORECASE)
 
 
 def _valid_public_ipv4(host: str, port: int) -> bool:
@@ -46,15 +57,32 @@ def _valid_public_ipv4(host: str, port: int) -> bool:
         return False
 
 
-def _fetch_source(name: str, url: str, fmt: str) -> list[tuple[str, str]]:
+def _norm_proto(raw: str) -> str:
+    p = (raw or "http").strip().lower()
+    if p.startswith("socks5"):
+        return "socks5"
+    if p.startswith("socks4"):
+        return "socks4"
+    return "http"
+
+
+def _proxy_url(proto: str, addr: str) -> str:
+    if proto == "socks5":
+        return f"socks5h://{addr}"
+    if proto == "socks4":
+        return f"socks4a://{addr}"
+    return f"http://{addr}"
+
+
+def _fetch_source(name: str, default_proto: str, url: str, fmt: str) -> list[tuple[str, str, str]]:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        with urllib.request.urlopen(req, timeout=9) as resp:
             raw = resp.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
     except Exception:
         return []
 
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, str, str]] = []
     if fmt == "geonode":
         try:
             rows = json.loads(raw).get("data") or []
@@ -66,51 +94,174 @@ def _fetch_source(name: str, url: str, fmt: str) -> list[tuple[str, str]]:
                     port = int(row.get("port") or 0)
                 except (TypeError, ValueError):
                     continue
+                protos = row.get("protocols") or [default_proto]
+                proto = _norm_proto(protos[0] if isinstance(protos, list) and protos else default_proto)
                 if _valid_public_ipv4(ip, port):
-                    found.append((f"{ip}:{port}", name))
+                    found.append((proto, f"{ip}:{port}", name))
         except ValueError:
             return []
     else:
-        for ip, p_str in _IP_PORT_RE.findall(raw):
+        for scheme, ip, p_str in _TYPED_PROXY_RE.findall(raw):
             port = int(p_str)
             if _valid_public_ipv4(ip, port):
-                found.append((f"{ip}:{port}", name))
+                proto = _norm_proto(scheme) if scheme else default_proto
+                found.append((proto, f"{ip}:{port}", name))
     return found
 
 
-def _validate_https_proxy(addr: str, source: str, timeout: float = 5.5) -> dict[str, Any] | None:
+def _recv_exact(sock: socket.socket, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise OSError("EOF")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def socks5_tunnel_socket(proxy_host: str, proxy_port: int, target_host: str, target_port: int, timeout: float = 10.0) -> socket.socket:
+    """Open a TCP socket tunnelled through a SOCKS5 proxy (RFC 1928, remote DNS)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        s.connect((proxy_host, proxy_port))
+        s.sendall(b"\x05\x01\x00")
+        if _recv_exact(s, 2) != b"\x05\x00":
+            raise OSError("SOCKS5 auth failed")
+        host_b = target_host.encode("ascii")
+        s.sendall(b"\x05\x01\x00\x03" + bytes([len(host_b)]) + host_b + struct.pack("!H", target_port))
+        hdr = _recv_exact(s, 4)
+        if hdr[0] != 5 or hdr[1] != 0:
+            raise OSError(f"SOCKS5 connect status {hdr[1]}")
+        atyp = hdr[3]
+        if atyp == 1:
+            _recv_exact(s, 6)
+        elif atyp == 3:
+            ln = _recv_exact(s, 1)[0]
+            _recv_exact(s, ln + 2)
+        elif atyp == 4:
+            _recv_exact(s, 18)
+        return s
+    except Exception:
+        try:
+            s.close()
+        except Exception:
+            pass
+        raise
+
+
+def socks4a_tunnel_socket(proxy_host: str, proxy_port: int, target_host: str, target_port: int, timeout: float = 10.0) -> socket.socket:
+    """Open a TCP socket tunnelled through a SOCKS4a proxy (remote DNS)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        s.connect((proxy_host, proxy_port))
+        pkt = b"\x04\x01" + struct.pack("!H", target_port) + b"\x00\x00\x00\x01\x00" + target_host.encode("ascii") + b"\x00"
+        s.sendall(pkt)
+        rep = _recv_exact(s, 8)
+        if rep[1] != 0x5A:
+            raise OSError(f"SOCKS4a rejected: {rep[1]}")
+        return s
+    except Exception:
+        try:
+            s.close()
+        except Exception:
+            pass
+        raise
+
+
+def _http_connect_socket(proxy_host: str, proxy_port: int, target_host: str, target_port: int, timeout: float = 5.0) -> socket.socket:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        s.connect((proxy_host, proxy_port))
+        req = f"CONNECT {target_host}:{target_port} HTTP/1.1\r\nHost: {target_host}:{target_port}\r\nUser-Agent: {USER_AGENT}\r\n\r\n"
+        s.sendall(req.encode("ascii"))
+        head = b""
+        while b"\r\n\r\n" not in head and len(head) < 4096:
+            chunk = s.recv(512)
+            if not chunk:
+                break
+            head += chunk
+        first = head.split(b"\r\n", 1)[0]
+        if b" 200 " not in first:
+            raise OSError("CONNECT rejected")
+        return s
+    except Exception:
+        try:
+            s.close()
+        except Exception:
+            pass
+        raise
+
+
+def _validate_proxy(proto: str, addr: str, source: str, timeout: float = 4.8) -> dict[str, Any] | None:
     host, _, p_str = addr.partition(":")
     try:
         port = int(p_str)
     except ValueError:
         return None
     t0 = time.monotonic()
-    ctx = ssl.create_default_context()
-    conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=ctx)
+    raw_sock: socket.socket | None = None
+    tls_sock: ssl.SSLSocket | None = None
     try:
-        conn.set_tunnel("opencode.ai", 443)
-        conn.request("HEAD", "/", headers={"User-Agent": USER_AGENT, "Host": "opencode.ai"})
-        resp = conn.getresponse()
-        resp.read(128)
+        if proto == "socks5":
+            raw_sock = socks5_tunnel_socket(host, port, "opencode.ai", 443, timeout=timeout)
+        elif proto == "socks4":
+            raw_sock = socks4a_tunnel_socket(host, port, "opencode.ai", 443, timeout=timeout)
+        else:
+            raw_sock = _http_connect_socket(host, port, "opencode.ai", 443, timeout=timeout)
+        ctx = ssl.create_default_context()
+        tls_sock = ctx.wrap_socket(raw_sock, server_hostname="opencode.ai")
+        tls_sock.settimeout(timeout)
+        tls_sock.sendall(b"HEAD / HTTP/1.1\r\nHost: opencode.ai\r\nUser-Agent: OpenZaz/1.0\r\nConnection: close\r\n\r\n")
+        resp = tls_sock.recv(128)
+        if not resp.startswith(b"HTTP/"):
+            return None
+        parts = resp.split(b" ", 2)
+        status = int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else 200
+        if not (200 <= status < 500):
+            return None
         ms = int((time.monotonic() - t0) * 1000)
-        if 200 <= resp.status < 500:
-            return {
-                "addr": addr,
-                "url": f"http://{addr}",
-                "ms": ms,
-                "status": resp.status,
-                "source": source,
-                "checked_at": int(time.time()),
-                "fails": 0,
-            }
+        return {
+            "addr": addr,
+            "proto": proto,
+            "url": _proxy_url(proto, addr),
+            "ms": ms,
+            "status": status,
+            "source": source,
+            "checked_at": int(time.time()),
+            "fails": 0,
+        }
     except Exception:
         return None
     finally:
-        try:
-            conn.close()
-        except Exception:
-            pass
-    return None
+        for sock in (tls_sock, raw_sock):
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+
+def _interleave_lists(groups: list[list[tuple[str, str, str]]], limit: int) -> list[tuple[str, str, str]]:
+    """Round-robin interleave across sources so fresh feeds aren't starved by one dead list."""
+    out: list[tuple[str, str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    max_len = max((len(g) for g in groups), default=0)
+    for idx in range(max_len):
+        for g in groups:
+            if idx >= len(g):
+                continue
+            proto, addr, src = g[idx]
+            key = (proto, addr)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((proto, addr, src))
+            if len(out) >= limit:
+                return out
+    return out
 
 
 class ProxyPool:
@@ -138,7 +289,15 @@ class ProxyPool:
                 if isinstance(data, dict):
                     items = data.get("items") or []
                     if isinstance(items, list):
-                        self._items = [i for i in items if isinstance(i, dict) and i.get("addr")]
+                        clean = []
+                        for i in items:
+                            if not isinstance(i, dict) or not i.get("addr"):
+                                continue
+                            if not i.get("proto"):
+                                u = str(i.get("url") or "")
+                                i["proto"] = "socks5" if u.startswith("socks5") else ("socks4" if u.startswith("socks4") else "http")
+                            clean.append(i)
+                        self._items = clean
                     self._index = min(int(data.get("index") or 0), max(0, len(self._items) - 1))
         except (OSError, ValueError):
             pass
@@ -167,7 +326,7 @@ class ProxyPool:
         now = int(time.time())
         with self._lock:
             if not self._items:
-                return {"ok": False, "error": "Pool vazio. Toque em Buscar Proxies primeiro."}
+                return {"ok": False, "error": "Pool vazio. Toque em Buscar Proxies (HTTP + SOCKS5) ou use Tor."}
             n = len(self._items)
             cur_idx = self._index % n
             if mark_fail:
@@ -175,7 +334,6 @@ class ProxyPool:
                 cur["fails"] = int(cur.get("fails") or 0) + 1
                 cur["burnt_until"] = now + BURNT_COOLDOWN_SECONDS
 
-            # Prefer the next proxy whose burnt cooldown has expired.
             next_idx: int | None = None
             for step in range(1, n + 1):
                 cand_idx = (cur_idx + step) % n
@@ -184,7 +342,6 @@ class ProxyPool:
                     break
             all_burnt = next_idx is None
             if next_idx is None:
-                # Every proxy is in cooldown: pick the one closest to recovering (excluding current if n > 1).
                 order = sorted(
                     range(n),
                     key=lambda i: (1 if (n > 1 and i == cur_idx) else 0, int(self._items[i].get("burnt_until") or 0)),
@@ -196,29 +353,31 @@ class ProxyPool:
             chosen = dict(self._items[self._index])
         self._save()
         note = " (todos em cooldown)" if all_burnt else ""
-        record_event("proxy", f"Proxy #{self._index}: {chosen['addr']} ({chosen['ms']}ms){note}", "ok")
+        proto = str(chosen.get("proto") or "http").upper()
+        record_event("proxy", f"Proxy #{self._index} [{proto}]: {chosen['addr']} ({chosen['ms']}ms){note}", "ok")
         return {
             "ok": True,
             "index": self._index,
             "proxy": chosen,
             "hops": self._hops,
             "all_burnt": all_burnt,
-            "message": f"Proxy #{self._index}: {chosen['addr']} ({chosen['ms']}ms){note}",
+            "message": f"Proxy #{self._index} [{proto}]: {chosen['addr']} ({chosen['ms']}ms){note}",
         }
 
     def select(self, addr: str) -> dict[str, Any]:
         addr = str(addr or "").strip()
         with self._lock:
             for i, item in enumerate(self._items):
-                if item.get("addr") == addr:
+                if item.get("addr") == addr or item.get("url") == addr:
                     self._index = i
                     chosen = dict(item)
                     break
             else:
                 return {"ok": False, "error": "Proxy não encontrado no pool."}
         self._save()
-        record_event("proxy", f"Proxy selecionado: {chosen['addr']}", "ok")
-        return {"ok": True, "index": self._index, "proxy": chosen, "message": f"Usando {chosen['addr']}"}
+        proto = str(chosen.get("proto") or "http").upper()
+        record_event("proxy", f"Proxy selecionado [{proto}]: {chosen['addr']}", "ok")
+        return {"ok": True, "index": self._index, "proxy": chosen, "message": f"Usando {proto} {chosen['addr']}"}
 
     def clear(self) -> dict[str, Any]:
         with self._lock:
@@ -227,13 +386,13 @@ class ProxyPool:
         self._save()
         return {"ok": True, "message": "Pool limpo."}
 
-    def start_harvest(self, *, region: str = "all", target: int = 15, max_ms: int = 4000, custom_text: str = "") -> dict[str, Any]:
+    def start_harvest(self, *, region: str = "all", target: int = 15, max_ms: int = 4500, custom_text: str = "") -> dict[str, Any]:
         with self._lock:
             if self._job["running"]:
                 return {"ok": True, "job": dict(self._job)}
             self._cancel.clear()
             target = max(3, min(int(target or 15), 50))
-            max_ms = max(800, min(int(max_ms or 4000), 10000))
+            max_ms = max(1200, min(int(max_ms or 4500), 10000))
             self._job = {
                 "running": True,
                 "region": region,
@@ -241,40 +400,66 @@ class ProxyPool:
                 "tested": 0,
                 "approved": 0,
                 "target": target,
-                "message": "Coletando listas de proxies…",
+                "message": "Coletando fontes HTTP + SOCKS5 + SOCKS4…",
             }
 
         def _worker() -> None:
             try:
-                candidates: dict[str, str] = {}
+                cand_list: list[tuple[str, str, str]] = []
                 if custom_text.strip():
-                    for ip, p_str in _IP_PORT_RE.findall(custom_text):
-                        if _valid_public_ipv4(ip, int(p_str)):
-                            candidates[f"{ip}:{p_str}"] = "Lista manual"
+                    seen_m: set[tuple[str, str]] = set()
+                    for scheme, ip, p_str in _TYPED_PROXY_RE.findall(custom_text):
+                        if not _valid_public_ipv4(ip, int(p_str)):
+                            continue
+                        if scheme:
+                            p = _norm_proto(scheme)
+                            if (p, f"{ip}:{p_str}") not in seen_m:
+                                seen_m.add((p, f"{ip}:{p_str}"))
+                                cand_list.append((p, f"{ip}:{p_str}", "Lista manual"))
+                        else:
+                            # Bare ip:port — test both SOCKS5 and HTTP
+                            for p in ("socks5", "http"):
+                                if (p, f"{ip}:{p_str}") not in seen_m:
+                                    seen_m.add((p, f"{ip}:{p_str}"))
+                                    cand_list.append((p, f"{ip}:{p_str}", "Lista manual"))
                 else:
-                    sources = BR_SOURCES if region == "br" else (BR_SOURCES + GLOBAL_SOURCES)
-                    with ThreadPoolExecutor(max_workers=min(len(sources), 6)) as ex:
-                        futs = [ex.submit(_fetch_source, n, u, f) for n, u, f in sources]
+                    sources = list(BR_SOURCES) if region == "br" else list(GLOBAL_SOURCES)
+                    groups: list[list[tuple[str, str, str]]] = []
+                    with ThreadPoolExecutor(max_workers=min(len(sources), 8)) as ex:
+                        futs = [ex.submit(_fetch_source, n, pr, u, f) for n, pr, u, f in sources]
                         for fut in as_completed(futs):
-                            for addr, src in fut.result():
-                                candidates.setdefault(addr, src)
+                            res_g = fut.result()
+                            if res_g:
+                                groups.append(res_g)
+                    cand_list = _interleave_lists(groups, 420)
 
-                cand_list = list(candidates.items())[:360]
+                    # If BR mode returned too few candidates, append fast global feeds automatically
+                    if region == "br" and len(cand_list) < 60:
+                        g_groups: list[list[tuple[str, str, str]]] = []
+                        with ThreadPoolExecutor(max_workers=6) as ex:
+                            futs = [ex.submit(_fetch_source, n, pr, u, f) for n, pr, u, f in GLOBAL_SOURCES[:6]]
+                            for fut in as_completed(futs):
+                                rg = fut.result()
+                                if rg:
+                                    g_groups.append(rg)
+                        cand_list.extend(_interleave_lists(g_groups, 240))
+
                 with self._lock:
                     self._job["candidates"] = len(cand_list)
-                    self._job["message"] = f"Validando {len(cand_list)} proxies contra opencode.ai…"
+                    self._job["message"] = f"Validando {len(cand_list)} proxies (HTTP/SOCKS5) em opencode.ai…"
 
                 if not cand_list:
                     with self._lock:
                         self._job["running"] = False
-                        self._job["message"] = "Nenhum candidato encontrado nas fontes."
+                        self._job["message"] = "Nenhuma fonte respondeu — verifique a internet ou use Tor."
                     return
 
-                approved_map: dict[str, dict[str, Any]] = {it["addr"]: it for it in self._items}
+                approved_map: dict[str, dict[str, Any]] = {f"{it.get('proto','http')}:{it['addr']}": it for it in self._items}
                 new_ok = 0
+                timeout_s = min(4.8, max(3.0, max_ms / 1000.0))
 
-                with ThreadPoolExecutor(max_workers=28) as ex:
-                    futs = {ex.submit(_validate_https_proxy, addr, src, min(5.5, max_ms / 1000.0 + 1.0)): addr for addr, src in cand_list}
+                with ThreadPoolExecutor(max_workers=55) as ex:
+                    futs = {ex.submit(_validate_proxy, proto, addr, src, timeout_s): addr for proto, addr, src in cand_list}
                     for fut in as_completed(futs):
                         if self._cancel.is_set():
                             break
@@ -282,7 +467,7 @@ class ProxyPool:
                         with self._lock:
                             self._job["tested"] += 1
                             if res and res["ms"] <= max_ms:
-                                approved_map[res["addr"]] = res
+                                approved_map[f"{res['proto']}:{res['addr']}"] = res
                                 new_ok += 1
                                 self._job["approved"] = new_ok
                                 self._items = sorted(approved_map.values(), key=lambda x: x["ms"])[:80]
@@ -293,7 +478,10 @@ class ProxyPool:
 
                 self._save()
                 with self._lock:
-                    msg = f"{new_ok} proxy(s) validado(s) para opencode.ai (pool: {len(self._items)})."
+                    if new_ok > 0:
+                        msg = f"{new_ok} proxy(s) validado(s) para opencode.ai (pool: {len(self._items)})."
+                    else:
+                        msg = "Nenhum proxy respondeu a tempo — tente de novo ou ative o modo Tor."
                     self._job["message"] = msg
                 record_event("proxy", msg, "ok" if new_ok > 0 else "info")
             except Exception as exc:
