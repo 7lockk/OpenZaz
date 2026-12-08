@@ -200,7 +200,7 @@
       if (tab === 'more') closeSubView();
       window.scrollTo({ top: 0, behavior: 'instant' });
     };
-    if (animate && changed) setTimeout(apply, 220);
+    if (animate && changed) setTimeout(apply, 410);
     else apply();
   }
 

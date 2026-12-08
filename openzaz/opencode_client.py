@@ -288,6 +288,8 @@ class OpenCodeClient:
                 is_free = float(cost[0].get("input") or 0) == 0 and float(cost[0].get("output") or 0) == 0
             elif "free" in str(m.get("id") or "").lower():
                 is_free = True
+            raw_variants = m.get("variants") if isinstance(m.get("variants"), list) else []
+            variants = [str(v.get("id")) for v in raw_variants if isinstance(v, dict) and v.get("id")]
             models.append(
                 {
                     "id": str(m.get("id") or ""),
@@ -296,6 +298,7 @@ class OpenCodeClient:
                     "free": is_free,
                     "vision": "image" in inputs,
                     "tools": bool(caps.get("tools", True)),
+                    "variants": variants,
                 }
             )
         # Put free models first, then alphabetically by name.
@@ -375,8 +378,9 @@ class OpenCodeClient:
             body["title"] = title
         if agent:
             body["agent"] = agent
-        if isinstance(model, dict) and model.get("id") and model.get("providerID"):
-            body["model"] = {"id": str(model["id"]), "providerID": str(model["providerID"])}
+        ref = self._model_ref(model)
+        if ref:
+            body["model"] = ref
         if directory:
             body["location"] = {"directory": directory}
         res = self._request("POST", "/api/session", payload=body)
@@ -500,15 +504,22 @@ class OpenCodeClient:
         out.sort(key=lambda x: x["created"])
         return {"ok": True, "session_id": session_id, "messages": out}
 
+    @staticmethod
+    def _model_ref(model: Any) -> dict[str, str] | None:
+        if not isinstance(model, dict) or not model.get("id") or not model.get("providerID"):
+            return None
+        ref = {"id": str(model["id"]), "providerID": str(model["providerID"])}
+        variant = str(model.get("variant") or "").strip()
+        if variant:
+            ref["variant"] = variant
+        return ref
+
     def set_model(self, session_id: str, model: dict[str, Any]) -> dict[str, Any]:
         sid = urllib.parse.quote(session_id.strip(), safe="")
-        if not sid or not isinstance(model, dict) or not model.get("id") or not model.get("providerID"):
+        ref = self._model_ref(model)
+        if not sid or ref is None:
             return {"ok": False, "error": "Modelo inválido."}
-        return self._request(
-            "POST",
-            f"/api/session/{sid}/model",
-            payload={"model": {"id": str(model["id"]), "providerID": str(model["providerID"])}},
-        )
+        return self._request("POST", f"/api/session/{sid}/model", payload={"model": ref})
 
     def set_agent(self, session_id: str, agent: str) -> dict[str, Any]:
         sid = urllib.parse.quote(session_id.strip(), safe="")

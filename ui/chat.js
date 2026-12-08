@@ -104,12 +104,48 @@
     });
   }
 
+  const VARIANT_LABELS = {
+    '': 'Default',
+    none: 'Off',
+    minimal: 'Mínimo',
+    low: 'Baixo',
+    medium: 'Médio',
+    high: 'Alto',
+    xhigh: 'Ultra',
+    max: 'Máximo',
+  };
+
+  function currentModelMeta() {
+    const sel = $('chat-model-sel');
+    if (!sel || !sel.value) return null;
+    const [providerID, id] = sel.value.split('::');
+    return chatState.models.find(m => m.providerID === providerID && m.id === id) || null;
+  }
+
+  function renderThinkPicker(preferredVariant = null) {
+    const tSel = $('chat-think-sel');
+    if (!tSel) return;
+    const meta = currentModelMeta();
+    const variants = Array.isArray(meta?.variants) ? meta.variants : [];
+    const opts = [''].concat(variants);
+    const saved = (() => { try { return localStorage.getItem('openzaz.chat.variant') || ''; } catch { return ''; } })();
+    const want = preferredVariant !== null ? String(preferredVariant || '') : (tSel.value || saved);
+
+    tSel.innerHTML = opts.map(v => `<option value="${esc(v)}">${esc(VARIANT_LABELS[v] || v)}</option>`).join('');
+    tSel.disabled = variants.length === 0;
+    tSel.value = opts.includes(want) ? want : '';
+    tSel.dataset.active = tSel.value ? '1' : '0';
+  }
+
   function selectedModelObj() {
     const sel = $('chat-model-sel');
     if (!sel || !sel.value) return null;
     const parts = sel.value.split('::');
     if (parts.length !== 2) return null;
-    return { providerID: parts[0], id: parts[1] };
+    const obj = { providerID: parts[0], id: parts[1] };
+    const tSel = $('chat-think-sel');
+    if (tSel && !tSel.disabled && tSel.value) obj.variant = tSel.value;
+    return obj;
   }
 
   function selectedAgentId() {
@@ -130,6 +166,7 @@
       const defVal = defaultModel && defaultModel.providerID && defaultModel.id ? `${defaultModel.providerID}::${defaultModel.id}` : '';
       const pick = [prev, saved, defVal].find(v => v && Array.from(mSel.options).some(o => o.value === v));
       if (pick) mSel.value = pick;
+      renderThinkPicker(defaultModel?.variant ?? null);
     }
 
     const aSel = $('chat-agent-sel');
@@ -148,6 +185,9 @@
       const val = `${cur.model.providerID}::${cur.model.id}`;
       const mSel = $('chat-model-sel');
       if (mSel && Array.from(mSel.options).some(o => o.value === val)) mSel.value = val;
+      renderThinkPicker(cur.model.variant || '');
+    } else {
+      renderThinkPicker(null);
     }
     if (cur && cur.agent) {
       const aSel = $('chat-agent-sel');
@@ -790,9 +830,21 @@
     if (mSel) {
       mSel.onchange = async () => {
         try { localStorage.setItem('openzaz.chat.model', mSel.value); } catch {}
+        renderThinkPicker(null);
         if (chatState.activeSessionId) {
           const r = await apiPost('/api/chat/model', { session_id: chatState.activeSessionId, model: selectedModelObj() });
           if (r.ok) notify('Modelo atualizado.');
+        }
+      };
+    }
+    const tSel = $('chat-think-sel');
+    if (tSel) {
+      tSel.onchange = async () => {
+        tSel.dataset.active = tSel.value ? '1' : '0';
+        try { localStorage.setItem('openzaz.chat.variant', tSel.value); } catch {}
+        if (chatState.activeSessionId) {
+          const r = await apiPost('/api/chat/model', { session_id: chatState.activeSessionId, model: selectedModelObj() });
+          if (r.ok) notify(`Pensamento: ${VARIANT_LABELS[tSel.value] || tSel.value}`);
         }
       };
     }
