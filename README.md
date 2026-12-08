@@ -6,7 +6,7 @@
 
 **by Zaz**
 
-Painel móvel simples para usar o **OpenCode** no Android via **Termux**.
+**Client OpenZaz**
 
 </div>
 
