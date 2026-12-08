@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import socket
 import subprocess
 import tempfile
@@ -79,6 +80,8 @@ class InfiniteBridge:
         self._opencode_proc: subprocess.Popen[bytes] | None = None
         self._opencode_port: int = 4096
         self._opencode_log_fh = None
+        self._last_pair_url: str = ""
+        self._install_job: dict[str, Any] = {"running": False, "ok": False, "message": ""}
         self._test_job: dict[str, Any] = {"running": False, "total": 0, "done": 0, "results": [], "error": ""}
         self._opencode_version_cache: str | None = None
 
@@ -507,50 +510,83 @@ class InfiniteBridge:
                 pass
             self._opencode_log_fh = None
 
+    def _opencode_env(self, profile: str | None = None) -> tuple[dict[str, str], str, str]:
+        cfg = load_settings()
+        prof_mode = profile or str(cfg.get("opencode_profile") or "infinite")
+        env = os.environ.copy()
+        if prof_mode == "infinite" and INFINITE_UI_ROOT.is_dir():
+            for name in ("home", "config", "data", "cache"):
+                (INFINITE_UI_ROOT / name).mkdir(parents=True, exist_ok=True)
+            env["HOME"] = str(INFINITE_UI_ROOT / "home")
+            env["XDG_CONFIG_HOME"] = str(INFINITE_UI_ROOT / "config")
+            env["XDG_DATA_HOME"] = str(INFINITE_UI_ROOT / "data")
+            env["XDG_CACHE_HOME"] = str(INFINITE_UI_ROOT / "cache")
+            env["OPENCODE_CONFIG_DIR"] = str(INFINITE_OPENCODE_CONFIG_DIR)
+        proxy_url = self.active_proxy_url()
+        if not proxy_url and str(cfg.get("egress_mode") or "infinite") == "infinite" and self.profile()["configured"]:
+            t_res = self.start_tunnel()
+            if t_res.get("ok"):
+                proxy_url = str(t_res.get("proxy_url") or "")
+        if proxy_url:
+            env["HTTP_PROXY"] = env["HTTPS_PROXY"] = env["ALL_PROXY"] = proxy_url
+            env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost,::1"
+        return env, prof_mode, proxy_url or ""
+
+    def pair_opencode(self, profile: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            oc = which_bin("opencode")
+            if not oc:
+                return {"ok": False, "needs_install": True, "error": "OpenCode ainda não está instalado."}
+            env, prof_mode, proxy_url = self._opencode_env(profile)
+            try:
+                proc = subprocess.run([oc, "pair"], capture_output=True, text=True, env=env, timeout=25)
+            except Exception as exc:
+                return {"ok": False, "error": f"Falha ao parear OpenCode: {exc}"}
+            output = (proc.stdout or "") + "\n" + (proc.stderr or "")
+            m = re.search(r"https?://127\.0\.0\.1:\d+/auth/connect/[A-Za-z0-9_\-]+", output)
+            if not m:
+                m = re.search(r"https?://127\.0\.0\.1:\d+[^\s]*", output)
+            if not m:
+                return {"ok": False, "error": (output.strip()[:180] or "Não foi possível gerar link de acesso do OpenCode.")}
+            url = m.group(0).strip()
+            parsed = urllib.parse.urlparse(url)
+            if parsed.port:
+                self._opencode_port = parsed.port
+            self._last_pair_url = url
+            record_event("opencode", f"OpenCode pareado ({prof_mode}) em :{self._opencode_port}", "ok")
+            return {
+                "ok": True,
+                "running": True,
+                "url": url,
+                "port": self._opencode_port,
+                "proxy": proxy_url or "direct",
+                "profile": prof_mode,
+                "message": "OpenCode pronto — abrindo no navegador.",
+            }
+
     def start_opencode_web(self, port: int | None = None, profile: str | None = None) -> dict[str, Any]:
+        res = self.pair_opencode(profile=profile)
+        if res.get("ok") or res.get("needs_install"):
+            return res
         with self._lock:
             cfg = load_settings()
             port = int(port or cfg.get("opencode_web_port") or 4096)
             self._opencode_port = port
             url = f"http://127.0.0.1:{port}"
-            if self.opencode_web_running():
-                return {"ok": True, "running": True, "url": url, "port": port, "message": f"OpenCode Web em {url}"}
             oc = which_bin("opencode")
             if not oc:
-                return {"ok": False, "error": "opencode não encontrado."}
-
-            prof_mode = profile or str(cfg.get("opencode_profile") or "infinite")
-            env = os.environ.copy()
-            if prof_mode == "infinite" and INFINITE_UI_ROOT.is_dir():
-                for name in ("home", "config", "data", "cache"):
-                    (INFINITE_UI_ROOT / name).mkdir(parents=True, exist_ok=True)
-                env["HOME"] = str(INFINITE_UI_ROOT / "home")
-                env["XDG_CONFIG_HOME"] = str(INFINITE_UI_ROOT / "config")
-                env["XDG_DATA_HOME"] = str(INFINITE_UI_ROOT / "data")
-                env["XDG_CACHE_HOME"] = str(INFINITE_UI_ROOT / "cache")
-                env["OPENCODE_CONFIG_DIR"] = str(INFINITE_OPENCODE_CONFIG_DIR)
-
-            proxy_url = self.active_proxy_url()
-            if not proxy_url and str(cfg.get("egress_mode") or "infinite") == "infinite":
-                t_res = self.start_tunnel()
-                if t_res.get("ok"):
-                    proxy_url = str(t_res.get("proxy_url") or "")
-            if proxy_url:
-                env["HTTP_PROXY"] = env["HTTPS_PROXY"] = env["ALL_PROXY"] = proxy_url
-                env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost,::1"
-
+                return {"ok": False, "needs_install": True, "error": "OpenCode não instalado."}
+            env, prof_mode, proxy_url = self._opencode_env(profile)
             ensure_app_dirs()
             log_fh = OPENCODE_WEB_LOG.open("ab")
             try:
                 proc = subprocess.Popen(
                     [oc, "serve", "--hostname", "127.0.0.1", "--port", str(port)],
-                    stdout=log_fh, stderr=log_fh, env=env,
-                    cwd=str(Path.home()),
+                    stdout=log_fh, stderr=log_fh, env=env, cwd=str(Path.home()),
                 )
             except OSError as exc:
                 log_fh.close()
                 return {"ok": False, "error": f"Falha ao iniciar opencode serve: {exc}"}
-
             self._opencode_proc = proc
             self._opencode_log_fh = log_fh
             deadline = time.monotonic() + 12.0
@@ -562,15 +598,55 @@ class InfiniteBridge:
                 if _port_open("127.0.0.1", port, timeout=0.3):
                     break
                 time.sleep(0.2)
-
             record_event("opencode", f"OpenCode Web em {url} ({prof_mode})", "ok")
             return {"ok": True, "running": True, "url": url, "port": port, "proxy": proxy_url or "direct", "profile": prof_mode, "message": f"OpenCode Web em {url}"}
 
     def stop_opencode_web(self) -> dict[str, Any]:
         with self._lock:
             self._cleanup_opencode_unlocked()
+            oc = which_bin("opencode")
+            if oc:
+                for prof in ("infinite", "standard"):
+                    try:
+                        env, _, _ = self._opencode_env(prof)
+                        subprocess.run([oc, "service", "stop"], capture_output=True, env=env, timeout=6)
+                    except Exception:
+                        pass
+            self._last_pair_url = ""
             record_event("opencode", "OpenCode Web parado.", "info")
-            return {"ok": True, "running": False, "message": "OpenCode Web parado."}
+            return {"ok": True, "running": False, "message": "OpenCode parado."}
+
+    def install_opencode(self) -> dict[str, Any]:
+        with self._lock:
+            if which_bin("opencode"):
+                self._opencode_version_cache = None
+                return {"ok": True, "installed": True, "message": f"OpenCode já instalado ({self.opencode_version()})."}
+            if self._install_job["running"]:
+                return {"ok": True, "running": True, "message": "Instalação já em andamento…"}
+            self._install_job = {"running": True, "ok": False, "message": "Baixando OpenCode v2.4.5…"}
+
+        def _run() -> None:
+            script = Path(__file__).resolve().parent.parent / "install.sh"
+            try:
+                env = os.environ.copy()
+                env["OPENZAZ_SKIP_DEPS"] = "1"
+                proc = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=env, timeout=240)
+                ok = proc.returncode == 0 and bool(which_bin("opencode"))
+                self._opencode_version_cache = None
+                msg = f"OpenCode {self.opencode_version()} instalado!" if ok else ((proc.stderr or proc.stdout).strip()[-180:] or "Falha na instalação.")
+                with self._lock:
+                    self._install_job = {"running": False, "ok": ok, "message": msg}
+                record_event("opencode", msg, "ok" if ok else "bad")
+            except Exception as exc:
+                with self._lock:
+                    self._install_job = {"running": False, "ok": False, "message": str(exc)[:160]}
+
+        threading.Thread(target=_run, daemon=True).start()
+        return {"ok": True, "running": True, "message": "Instalando OpenCode v2.4.5…"}
+
+    def install_opencode_status(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._install_job)
 
     def set_wakelock(self, enable: bool) -> dict[str, Any]:
         cmd = which_bin("termux-wake-lock" if enable else "termux-wake-unlock")
@@ -668,7 +744,8 @@ class InfiniteBridge:
             "opencode_installed": bool(bins["opencode"]),
             "opencode_version": self.opencode_version(),
             "opencode_web_running": oc_web,
-            "opencode_web_url": f"http://127.0.0.1:{oc_port}",
+            "opencode_web_url": self._last_pair_url or f"http://127.0.0.1:{oc_port}",
+            "opencode_install_job": self.install_opencode_status(),
             "infinite_installed": bool(bins["infinite-termux"] and bins["infinite-tunnel"]),
             "wakelock_available": bool(bins["termux-wake-lock"]),
             "test_job": self.lane_test_status(),

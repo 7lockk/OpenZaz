@@ -1,23 +1,23 @@
-/* openzaz/ui/amoled.css — True Black AMOLED 60fps Mobile UI [by Zaz] */
+/* openzaz/ui/amoled.css — Clean Ultra-T AMOLED Theme [by Zaz] */
 :root {
   --bg: #000000;
-  --surface: #060907;
-  --surface-2: #0c120e;
-  --line: rgba(0, 255, 102, 0.22);
+  --surface: #070a08;
+  --surface-2: #0d140f;
+  --line: rgba(0, 232, 92, 0.24);
   --line-soft: rgba(255, 255, 255, 0.09);
   --text: #f3fff7;
-  --muted: #7a9484;
-  --accent: #00ff66;
-  --accent-dim: rgba(0, 255, 102, 0.13);
-  --ok: #00ff66;
-  --warn: #ffd000;
+  --muted: #849c8d;
+  --accent: #00e85c;
+  --accent-dim: rgba(0, 232, 92, 0.13);
+  --ok: #00e85c;
+  --warn: #facc15;
   --bad: #ff2a55;
   --r: 16px;
-  --r-sm: 11px;
-  --dock-h: 62px;
-  --top-h: 54px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --r-sm: 12px;
+  --dock-h: 64px;
+  --top-h: 56px;
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 
 html[data-theme="stealth"] {
@@ -51,10 +51,11 @@ html[data-evil="1"] {
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 html, body {
   margin: 0; padding: 0; min-height: 100%;
   background: var(--bg); color: var(--text);
-  font-family: var(--font); font-size: 14px; line-height: 1.45;
+  font-family: var(--font); font-size: 14.5px; line-height: 1.5;
   overscroll-behavior-y: none;
 }
 
@@ -82,7 +83,7 @@ html, body {
   padding: env(safe-area-inset-top, 0px) 14px 0;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   background: var(--bg);
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .brand-icon { width: 32px; height: 32px; border-radius: 9px; }
@@ -109,9 +110,10 @@ html, body {
 .pulse-pill[data-state="bad"] i { background: var(--bad); }
 
 .ico-btn {
-  width: 34px; height: 34px; border-radius: 10px;
+  width: 40px; height: 40px; border-radius: 11px;
   border: 1px solid var(--line-soft); background: var(--surface);
   color: var(--text); display: grid; place-items: center; cursor: pointer;
+  transition: border-color .15s, transform .12s;
 }
 .ico-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ico-btn:active { transform: scale(.93); border-color: var(--accent); }
@@ -152,8 +154,10 @@ html, body {
 
 /* FULL-BODY ULTRA-T HERO */
 .hero-core {
-  display: grid; grid-template-columns: 128px 1fr; gap: 10px; align-items: center;
-  background: linear-gradient(135deg, var(--accent-dim), #020403 55%);
+  display: grid; grid-template-columns: 124px 1fr; gap: 10px; align-items: center;
+  background:
+    linear-gradient(90deg, var(--accent) 0 3px, transparent 3px),
+    linear-gradient(145deg, var(--accent-dim), #030604 52%);
   border: 1px solid var(--line);
 }
 html[data-theme="light"] .hero-core { background: linear-gradient(135deg, var(--accent-dim), #ffffff 60%); }
@@ -298,8 +302,8 @@ html[data-theme="light"] .heat-cell { background: #e2eae5; }
 
 .btn {
   border: 1px solid var(--line-soft); background: var(--surface-2); color: var(--text);
-  font-size: 13px; font-weight: 700; padding: 10px 13px; border-radius: var(--r-sm);
-  min-height: 42px; cursor: pointer;
+  font-size: 13px; font-weight: 700; padding: 10px 14px; border-radius: var(--r-sm);
+  min-height: 44px; cursor: pointer; transition: transform .12s, border-color .15s;
 }
 .btn.neon { background: var(--accent); border-color: transparent; color: #000000; }
 .btn.bad { background: rgba(255, 42, 85, .15); border-color: rgba(255, 42, 85, .4); color: var(--bad); }

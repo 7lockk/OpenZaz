@@ -205,6 +205,10 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(ctrl.bridge.start_lane_test(limit=int(body.get("limit") or 5)))
                 elif path == "/api/opencode/start":
                     self._send_json(ctrl.bridge.start_opencode_web(port=body.get("port"), profile=body.get("profile")))
+                elif path == "/api/opencode/pair":
+                    self._send_json(ctrl.bridge.pair_opencode(profile=body.get("profile")))
+                elif path == "/api/opencode/install":
+                    self._send_json(ctrl.bridge.install_opencode())
                 elif path == "/api/opencode/stop":
                     self._send_json(ctrl.bridge.stop_opencode_web())
                 elif path == "/api/wakelock":

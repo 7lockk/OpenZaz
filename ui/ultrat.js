@@ -436,6 +436,7 @@ const ultrat = (() => {
     c.restore();
   }
 
+  const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function loop(now) {
     requestAnimationFrame(loop);
     if (document.hidden) return;
@@ -463,10 +464,11 @@ const ultrat = (() => {
     }
 
     // 2) Render full-body Ultra-T hero (throttled cleanly to ~30fps on mobile for zero scroll jank)
-    if (ctx && heroVisible && now - lastFrame >= 32) {
+    const interval = reducedMotion() ? 500 : 32;
+    if (ctx && heroVisible && now - lastFrame >= interval) {
       lastFrame = now;
       ctx.clearRect(0, 0, 260, 300);
-      drawFullBody(ctx, 130, 152, 1.08, now / 1000, p, mood, now < blinkUntil && mood === 'idle');
+      drawFullBody(ctx, 130, 152, 1.08, reducedMotion() ? 0 : now / 1000, p, mood, now < blinkUntil && mood === 'idle');
     }
   }
 
@@ -546,7 +548,7 @@ const ultrat = (() => {
   }
 
   function morphTo(tab) {
-    if (!morphCanvas || !mctx) return;
+    if (!morphCanvas || !mctx || reducedMotion()) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const w = Math.round(window.innerWidth * dpr);
     const h = Math.round(window.innerHeight * dpr);

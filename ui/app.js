@@ -286,9 +286,17 @@
     });
 
     const qtOc = $('qt-opencode');
+    const instJob = inf.opencode_install_job || {};
     qtOc.classList.toggle('is-on', Boolean(inf.opencode_web_running));
-    $('qt-oc-badge').textContent = inf.opencode_web_running ? 'ONLINE' : 'OFF';
-    $('qt-oc-sub').textContent = inf.opencode_web_running ? inf.opencode_web_url.replace('http://', '') : 'Iniciar servidor roteado via Route64';
+    if (!inf.opencode_installed) {
+      $('qt-oc-title').textContent = instJob.running ? 'Instalando OpenCode…' : 'Instalar OpenCode';
+      $('qt-oc-badge').textContent = instJob.running ? '…' : 'SETUP';
+      $('qt-oc-sub').textContent = instJob.message || 'Toque para baixar e configurar automático';
+    } else {
+      $('qt-oc-title').textContent = 'Abrir OpenCode';
+      $('qt-oc-badge').textContent = inf.opencode_web_running ? 'ON' : 'ABRIR';
+      $('qt-oc-sub').textContent = inf.opencode_web_running ? 'Toque para abrir pareado no navegador' : 'Pareia e abre direto no navegador';
+    }
 
     const qtTun = $('qt-tunnel');
     qtTun.classList.toggle('is-on', Boolean(inf.tunnel_running));
@@ -919,9 +927,21 @@
     });
 
     $('qt-opencode').onclick = async () => {
-      if (appState?.infinite?.opencode_web_running) return openExternal(appState.infinite.opencode_web_url);
-      toast('Subindo OpenCode Web…');
+      if (appState && appState.infinite && !appState.infinite.opencode_installed) {
+        toast('Baixando e instalando OpenCode v2.4.5…');
+        const ir = await apiPost('/api/opencode/install');
+        toast(ir.message || ir.error, !ir.ok);
+        refreshState();
+        return;
+      }
+      toast('Conectando OpenCode (pareamento automático)…');
       const r = await apiPost('/api/opencode/start');
+      if (r.needs_install) {
+        toast('OpenCode não instalado — iniciando instalação…');
+        await apiPost('/api/opencode/install');
+        refreshState();
+        return;
+      }
       toast(r.ok ? r.message : r.error, !r.ok);
       await refreshState();
       if (r.ok && r.url) openExternal(r.url);
