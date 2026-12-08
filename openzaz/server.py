@@ -248,7 +248,10 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
             body = self._read_json(max_bytes=limit)
             try:
                 if path == "/api/settings":
-                    self._send_json({"ok": True, "settings": save_settings(body)})
+                    saved = save_settings(body)
+                    if any(k in body for k in ("egress_mode", "custom_proxy_addr", "custom_proxy_type")):
+                        ctrl.chat.sync_proxy()
+                    self._send_json({"ok": True, "settings": saved})
                 elif path == "/api/tunnel/start":
                     res = ctrl.bridge.start_tunnel(lane=body.get("lane"))
                     if res.get("ok"):

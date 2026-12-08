@@ -11,11 +11,11 @@
   <link rel="icon" type="image/svg+xml" href="assets/openzaz.svg">
   <link rel="apple-touch-icon" href="assets/openzaz-192.png">
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
-  <link rel="stylesheet" href="amoled.css?v=11">
-  <script src="catalogs.js?v=11" defer></script>
-  <script src="ascii_scenes.js?v=11" defer></script>
-  <script src="chat.js?v=11" defer></script>
-  <script src="app.js?v=11" defer></script>
+  <link rel="stylesheet" href="amoled.css?v=12">
+  <script src="catalogs.js?v=12" defer></script>
+  <script src="ascii_scenes.js?v=12" defer></script>
+  <script src="chat.js?v=12" defer></script>
+  <script src="app.js?v=12" defer></script>
 </head>
 <body>
   <canvas id="bg-ascii-canvas" aria-hidden="true"></canvas>
@@ -102,24 +102,24 @@
           </div>
         </article>
 
-        <!-- UNIFIED SYSTEM HUD (TÚNEL · IPV6 · GATEWAY · INFINITE TERMUX) -->
+        <!-- UNIFIED NETWORK, PROXY & GATEWAY CARD -->
         <article class="panel">
           <div class="row-between">
             <div class="min0">
-              <span class="kicker">INFINITE TERMUX · REDE &amp; GATEWAY</span>
-              <h2 class="mono ip-display" id="home-lane-ip">—</h2>
+              <span class="kicker">REDE · PROXY &amp; GATEWAY</span>
+              <h2 class="mono ip-display" id="home-lane-ip">Conexão direta</h2>
             </div>
             <button type="button" class="chip" id="btn-copy-lane">Copiar</button>
           </div>
 
           <div class="meta-line">
-            <span class="mono muted" id="home-prefix">—</span>
-            <span class="tag" id="home-lane-lat">Standby</span>
+            <span class="mono muted" id="home-prefix">Saída padrão do aparelho</span>
+            <span class="tag" id="home-lane-lat">Direto</span>
           </div>
 
           <div class="bar-block">
             <div class="bar-labels">
-              <span id="home-pool-text">Livres: — / 256</span>
+              <span id="home-pool-text">Proxies prontos: 0</span>
               <span class="mono" id="home-lane-idx">#—</span>
             </div>
             <div class="track"><div class="fill" id="home-pool-fill" style="width:0%"></div></div>
@@ -131,10 +131,10 @@
             <button type="button" class="tac-btn" id="qt-tunnel">
               <span class="tac-head">
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg>
-                <b id="qt-tun-badge">OFF</b>
+                <b id="qt-tun-badge">0</b>
               </span>
-              <strong>Túnel</strong>
-              <small id="qt-tun-sub">Route64</small>
+              <strong>Proxies</strong>
+              <small id="qt-tun-sub">Buscar grátis</small>
             </button>
 
             <button type="button" class="tac-btn" id="qt-hop">
@@ -142,8 +142,8 @@
                 <svg viewBox="0 0 24 24"><path d="M3 7h4c4 0 6 10 10 10h4m-3-3 3 3-3 3M3 17h4c2 0 3.5-2 4.5-4m2.5-3c1-2 2.5-3 4-3h3m-3-3 3 3-3 3"/></svg>
                 <b id="qt-hop-badge">0</b>
               </span>
-              <strong>Hop IPv6</strong>
-              <small id="qt-hop-sub">Nova lane</small>
+              <strong>Trocar IP</strong>
+              <small id="qt-hop-sub">Próximo proxy</small>
             </button>
 
             <button type="button" class="tac-btn" id="qt-gateway">
@@ -157,9 +157,9 @@
           </div>
 
           <div class="chips">
-            <button type="button" class="chip neon" id="btn-home-test5">Testar 5 Lanes</button>
+            <button type="button" class="chip neon" id="btn-home-test5">Testar IP</button>
             <button type="button" class="chip" id="btn-home-wakelock">Wake-Lock: OFF</button>
-            <button type="button" class="chip" data-jump="tunnel">256 Lanes →</button>
+            <button type="button" class="chip" data-jump="tunnel">Rede &amp; Proxy →</button>
           </div>
         </article>
 
@@ -277,24 +277,23 @@
       </section>
 
       <!-- ================================================================
-           TAB 2: TÚNEL & OPENCODE
+           TAB 3: REDE, PROXY & OPENCODE
            ================================================================ -->
       <section class="page" data-page="tunnel">
         <div class="section-head">
-          <h1>Túnel</h1>
-          <p>Infinite Termux · OpenCode</p>
+          <h1>Rede &amp; Proxy</h1>
+          <p>Proxy Grátis · Proxy Próprio · Gateway · OpenCode</p>
         </div>
 
         <article class="panel">
           <div class="row-between">
             <h2>Rota de Saída</h2>
-            <span class="tag ok" id="tun-mode-badge">Infinite IPv6</span>
+            <span class="tag ok" id="tun-mode-badge">Direto</span>
           </div>
           <div class="pills" id="egress-mode-tabs">
-            <button type="button" data-egress="infinite" aria-pressed="true">Infinite IPv6</button>
+            <button type="button" data-egress="direct" aria-pressed="true">Direto</button>
             <button type="button" data-egress="pool" aria-pressed="false">Proxy Grátis</button>
             <button type="button" data-egress="custom" aria-pressed="false">Proxy Próprio</button>
-            <button type="button" data-egress="direct" aria-pressed="false">Direto</button>
           </div>
           <div id="egress-custom-box" hidden style="margin-top:10px">
             <div class="row-gap">
@@ -307,10 +306,8 @@
             <button type="button" class="btn neon full" id="btn-save-custom-proxy" style="margin-top:8px">Salvar Proxy</button>
           </div>
           <div class="grid2" style="margin-top:12px">
-            <button type="button" class="btn neon" id="btn-tun-toggle">Iniciar Túnel</button>
-            <button type="button" class="btn" id="btn-tun-probe">Testar IP</button>
-            <button type="button" class="btn" id="btn-tun-hop">Trocar Lane</button>
-            <button type="button" class="btn" id="btn-tun-reset">Resetar Usadas</button>
+            <button type="button" class="btn neon" id="btn-tun-probe">Testar IP</button>
+            <button type="button" class="btn" id="btn-tun-hop">Trocar Proxy</button>
           </div>
           <div class="kv-grid" id="tun-info-kv"></div>
         </article>
@@ -338,13 +335,9 @@
 
         <article class="panel">
           <div class="row-between">
-            <h2>OpenCode Termux</h2>
+            <h2>OpenCode Local</h2>
             <span class="tag" id="oc-web-tag">Parado</span>
           </div>
-          <select id="sel-oc-profile" class="field" style="margin-top:10px">
-            <option value="infinite">Perfil: Infinite Termux (isolado)</option>
-            <option value="standard">Perfil: OpenCode Padrão (~/.config)</option>
-          </select>
           <div class="grid2" style="margin-top:10px">
             <button type="button" class="btn neon" id="btn-oc-start">Abrir Chat</button>
             <button type="button" class="btn bad" id="btn-oc-stop">Parar Serviço</button>
@@ -368,32 +361,10 @@
 
         <article class="panel">
           <div class="row-between">
-            <h2>Testes &amp; Doctor</h2>
-            <div class="row-gap">
-              <button type="button" class="chip neon" id="btn-test-lanes-5">Testar 5</button>
-              <button type="button" class="chip" id="btn-run-doctor">Doctor</button>
-            </div>
+            <h2>Diagnóstico</h2>
+            <button type="button" class="chip neon" id="btn-run-doctor">Doctor</button>
           </div>
-          <div id="lane-test-progress" hidden style="margin-top:10px">
-            <div class="track"><div class="fill" id="lane-test-fill"></div></div>
-            <small id="lane-test-label" class="muted"></small>
-          </div>
-          <div id="lane-test-results" class="mini-stack" style="margin-top:8px"></div>
           <div id="doctor-results" class="mini-stack" style="margin-top:8px"></div>
-        </article>
-
-        <article class="panel">
-          <div class="row-between">
-            <h2>Pool 256 Lanes</h2>
-            <span class="tag" id="lanes-count-tag">256</span>
-          </div>
-          <input type="search" id="lanes-search" class="field" placeholder="Buscar lane (ex: ca07, #12)…" style="margin-top:8px">
-          <div class="pills" id="lanes-filter-tabs" style="margin-top:8px">
-            <button type="button" data-lf="all" aria-pressed="true">Todas</button>
-            <button type="button" data-lf="free" aria-pressed="false">Livres</button>
-            <button type="button" data-lf="spent" aria-pressed="false">Usadas</button>
-          </div>
-          <div class="lanes-scroll" id="lanes-list"></div>
         </article>
       </section>
 
@@ -459,17 +430,14 @@
             <span class="tag ok" id="ag-sync-pill">—</span>
           </div>
           <div class="pills" id="ag-target-tabs" style="margin-top:10px">
-            <button type="button" data-target="both" aria-pressed="true">Ambos</button>
-            <button type="button" data-target="infinite" aria-pressed="false">Infinite</button>
-            <button type="button" data-target="opencode" aria-pressed="false">OpenCode</button>
+            <button type="button" data-target="opencode" aria-pressed="true">OpenCode</button>
             <button type="button" data-target="project" aria-pressed="false">Projeto</button>
           </div>
           <div id="ag-project-wrap" hidden style="margin-top:8px">
             <input id="ag-project-path" class="field" placeholder="~/work/meu-projeto">
           </div>
           <div class="chips">
-            <button type="button" class="chip" id="btn-ag-view-inf">Ver Infinite</button>
-            <button type="button" class="chip" id="btn-ag-view-oc">Ver OpenCode</button>
+            <button type="button" class="chip" id="btn-ag-view-oc">Ver AGENTS.md</button>
           </div>
         </article>
 
@@ -777,7 +745,7 @@
       </button>
       <button type="button" data-nav="tunnel">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg>
-        <span>Túnel</span>
+        <span>Rede</span>
       </button>
       <button type="button" data-nav="market">
         <svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 8 9-3m-9 3-9-3m9 3v10"/></svg>
@@ -888,8 +856,8 @@
     <div class="guide-step">
       <div class="guide-num">2</div>
       <div>
-        <strong>Túnel, Proxy Grátis, Market e Agents</strong>
-        <p>Use a aba <strong>Túnel</strong> para Route64 IPv6, Proxy Grátis e Gateway, <strong>Market</strong> para instalar skills/MCPs offline e <strong>Mais</strong> para Agents e ferramentas.</p>
+        <strong>Rede, Proxy Grátis, Market e Agents</strong>
+        <p>Use a aba <strong>Rede</strong> para Proxy Grátis, Proxy Próprio e Gateway, <strong>Market</strong> para instalar skills/MCPs offline e <strong>Mais</strong> para Agents e ferramentas.</p>
       </div>
     </div>
     <div class="guide-step">

@@ -13,7 +13,7 @@ Simple mobile web panel for running **OpenCode** on Android via **Termux**.
 ### Features
 
 - **Native Mobile Chat:** Connects directly to local OpenCode with model selector, thinking level (`Default`, `Mínimo`, `Baixo`, `Médio`, `Alto`, `Máximo`), `Build/Plan` mode, streaming, sessions drawer, and image uploads (`+`).
-- **Túnel & Rede:** Infinite Termux Route64 IPv6 (256 lanes), built-in free proxy pool tested against `opencode.ai`, custom proxy, and local OpenAI Gateway (`:4199`).
+- **Network & Proxies:** Direct mode, built-in free proxy pool tested against `opencode.ai`, custom HTTP/SOCKS5 proxy, and local OpenAI Gateway (`:4199`).
 - **Market & Agents:** Offline skills, MCPs, repos, and 64 `AGENTS.md` presets with automatic backups.
 - **First-Run Guide:** Built-in 3-step guide shown automatically on first launch (reopen anytime via `?`).
 - **Optional Wireless ADB (`adb pair`):** Off by default — enable under **Mais → ADB Pair** only if you want Termux / OpenCode to control your whole phone.

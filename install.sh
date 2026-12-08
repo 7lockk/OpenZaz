@@ -113,8 +113,7 @@ case "${1:-install}" in
     command -v python3 >/dev/null 2>&1 && ok "python3" || warn "python3 ausente"
     cur="$(opencode_ver || true)"
     [ -n "$cur" ] && ok "opencode $cur" || warn "opencode ausente"
-    command -v infinite-termux >/dev/null 2>&1 && ok "infinite-termux" || warn "infinite-termux (opcional)"
-    command -v infinite-tunnel >/dev/null 2>&1 && ok "infinite-tunnel" || warn "infinite-tunnel (opcional)"
+    command -v adb >/dev/null 2>&1 && ok "adb" || warn "adb (opcional)"
     ;;
   install|"")
     printf '%sOpenZaz [by Zaz]%s\n\n' "$BOLD" "$RESET"

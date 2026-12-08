@@ -191,7 +191,6 @@
         else b.removeAttribute('aria-current');
       });
       if (tab === 'chat') window.openzazChat?.open();
-      if (tab === 'tunnel') loadLanes();
       if (tab === 'market' && !$('mk-list').children.length) loadMarket(true);
       if (tab === 'agents' && !agentsCache.length) loadAgents();
       if (tab === 'more') closeSubView();
@@ -317,17 +316,19 @@
     const gw = data.gateway || {};
     const cfg = data.settings || {};
     const ag = data.agents || {};
-    const egress = cfg.egress_mode || 'infinite';
+    const rawEgress = cfg.egress_mode || 'direct';
+    const egress = ['direct', 'pool', 'custom'].includes(rawEgress) ? rawEgress : 'direct';
+    const chatLive = Boolean(data.chat?.connected || inf.opencode_web_running);
 
     $('home-ver').textContent = `v${data.app?.version || '1.0.0'}`;
     const pill = $('top-status-pill');
     if (egress === 'pool' && px.active) {
       pill.dataset.state = 'ok';
       $('top-status-text').textContent = `PX ${px.count}`;
-    } else if (inf.tunnel_running) {
+    } else if (chatLive) {
       pill.dataset.state = 'ok';
-      $('top-status-text').textContent = `:${inf.tunnel_port}`;
-    } else if (inf.configured || px.count > 0) {
+      $('top-status-text').textContent = 'ONLINE';
+    } else if (inf.opencode_installed) {
       pill.dataset.state = 'warn';
       $('top-status-text').textContent = 'READY';
     } else {
@@ -335,11 +336,12 @@
       $('top-status-text').textContent = 'SETUP';
     }
 
-    $('home-greeting').textContent = (inf.tunnel_running || (egress === 'pool' && px.active)) ? 'Rota Ativa' : 'OpenZaz';
+    $('home-greeting').textContent = 'OpenZaz';
     const subParts = [];
     if (inf.opencode_installed) subParts.push(inf.opencode_version || 'OpenCode');
-    if (egress === 'pool') subParts.push(`Proxy Grátis (${px.count || 0})`);
-    else if (inf.configured) subParts.push(`${inf.lanes_free}/${inf.lanes_total} lanes`);
+    if (egress === 'pool' && px.active) subParts.push(`Proxy Grátis (${px.count || 0})`);
+    else if (egress === 'custom' && cfg.custom_proxy_addr) subParts.push('Proxy Próprio');
+    else subParts.push('Conexão direta');
     if (gw.running) subParts.push(`GW :${gw.port}`);
     $('home-health-sub').textContent = subParts.join(' · ') || 'Termux pronto';
 
@@ -349,7 +351,6 @@
 
     const qtOc = $('qt-opencode');
     const instJob = inf.opencode_install_job || {};
-    const chatLive = Boolean(data.chat?.connected || inf.opencode_web_running);
     qtOc.classList.toggle('is-on', chatLive);
     if (!inf.opencode_installed) {
       $('qt-oc-title').textContent = instJob.running ? 'Instalando OpenCode…' : 'Instalar OpenCode';
@@ -358,44 +359,52 @@
     } else {
       $('qt-oc-title').textContent = 'Abrir Chat';
       $('qt-oc-badge').textContent = chatLive ? 'ON' : 'ABRIR';
-      const ocProxy = data.chat?.proxy || inf.proxy_url || '';
+      const ocProxy = data.chat?.proxy || (egress === 'pool' && px.active ? px.active.addr : '') || '';
       $('qt-oc-sub').textContent = chatLive
         ? (ocProxy ? `OpenCode ativo · via ${ocProxy.replace(/^https?:\/\//, '')}` : 'OpenCode pronto')
         : 'Conecta automático no OpenCode';
     }
 
     const qtTun = $('qt-tunnel');
-    qtTun.classList.toggle('is-on', Boolean(inf.tunnel_running));
-    $('qt-tun-badge').textContent = inf.tunnel_running ? `:${inf.tunnel_port}` : 'OFF';
-    $('qt-tun-sub').textContent = inf.tunnel_running ? 'Ativo' : 'Route64';
+    qtTun.classList.toggle('is-on', Boolean(egress === 'pool' && px.active));
+    $('qt-tun-badge').textContent = String(px.count || 0);
+    $('qt-tun-sub').textContent = px.job?.running ? 'Buscando…' : (px.active ? `${px.active.ms}ms` : 'Buscar grátis');
 
-    $('qt-hop-badge').textContent = String(inf.hops || 0);
-    $('qt-hop-sub').textContent = inf.current_index >= 0 ? `#${inf.current_index}` : 'Nova lane';
+    $('qt-hop-badge').textContent = px.index >= 0 ? `#${px.index}` : '0';
+    $('qt-hop-sub').textContent = px.count > 0 ? 'Próximo proxy' : 'Sem pool';
 
     const qtGw = $('qt-gateway');
     qtGw.classList.toggle('is-on', Boolean(gw.running));
     $('qt-gw-badge').textContent = gw.running ? 'ON' : 'OFF';
     $('qt-gw-sub').textContent = gw.running ? `${gw.stats?.requests || 0} req` : ':4199';
 
-    if (egress === 'pool' || (!inf.configured && px.active)) {
-      $('home-lane-ip').textContent = px.active ? px.active.addr : 'Pool vazio (busque em Túnel)';
-      $('home-prefix').textContent = px.active ? `Proxy Grátis · ${px.active.source || ''}` : 'Proxy Pool Grátis (sem conta)';
+    if (egress === 'pool' && px.active) {
+      $('home-lane-ip').textContent = px.active.addr;
+      $('home-prefix').textContent = `Proxy Grátis · ${px.active.source || 'opencode.ai'}`;
       const latEl = $('home-lane-lat');
-      latEl.textContent = px.active ? `${px.active.ms}ms` : 'OFF';
-      latEl.className = 'tag ' + (px.active ? 'ok' : '');
+      latEl.textContent = `${px.active.ms}ms`;
+      latEl.className = 'tag ok';
       $('home-pool-text').textContent = `Proxies válidos: ${px.count || 0}`;
       $('home-lane-idx').textContent = px.index >= 0 ? `#${px.index}` : '#—';
       $('home-pool-fill').style.width = `${Math.min(100, (px.count || 0) * 5)}%`;
-    } else {
-      $('home-lane-ip').textContent = inf.current_lane || 'Não configurado';
-      $('home-prefix').textContent = inf.prefix || 'Rode: infinite-termux setup (ou use Proxy Grátis)';
+    } else if (egress === 'custom' && cfg.custom_proxy_addr) {
+      $('home-lane-ip').textContent = `${cfg.custom_proxy_type || 'http'}://${cfg.custom_proxy_addr}`;
+      $('home-prefix').textContent = 'Proxy Próprio';
       const latEl = $('home-lane-lat');
-      latEl.textContent = inf.latency_ms > 0 ? `${inf.latency_ms}ms` : (inf.tunnel_running ? 'ON' : 'Standby');
-      latEl.className = 'tag ' + (inf.latency_ms > 0 || inf.tunnel_running ? 'ok' : '');
-      const pct = inf.lanes_total ? Math.round((inf.lanes_free / inf.lanes_total) * 100) : 0;
-      $('home-pool-text').textContent = `Livres: ${inf.lanes_free || 0} / ${inf.lanes_total || 0}`;
-      $('home-lane-idx').textContent = inf.current_index >= 0 ? `#${inf.current_index}` : '#—';
-      $('home-pool-fill').style.width = `${pct}%`;
+      latEl.textContent = inf.latency_ms > 0 ? `${inf.latency_ms}ms` : 'Custom';
+      latEl.className = 'tag ok';
+      $('home-pool-text').textContent = `Proxies grátis: ${px.count || 0}`;
+      $('home-lane-idx').textContent = 'Custom';
+      $('home-pool-fill').style.width = '100%';
+    } else {
+      $('home-lane-ip').textContent = inf.exit_ip || 'Conexão direta';
+      $('home-prefix').textContent = 'Saída padrão do aparelho';
+      const latEl = $('home-lane-lat');
+      latEl.textContent = inf.latency_ms > 0 ? `${inf.latency_ms}ms` : 'Direto';
+      latEl.className = 'tag ok';
+      $('home-pool-text').textContent = `Proxies grátis: ${px.count || 0}`;
+      $('home-lane-idx').textContent = px.count > 0 ? `${px.count} prontos` : '—';
+      $('home-pool-fill').style.width = `${Math.min(100, (px.count || 0) * 5)}%`;
     }
 
     const wl = Boolean(cfg.wakelock_enabled);
@@ -405,16 +414,16 @@
 
     $('home-agent-title').textContent = ag.active_title || 'Nenhum';
     $('ag-active-name').textContent = ag.active_title || 'Nenhum';
-    const syncTxt = ag.synced ? 'SYNC' : (ag.infinite?.exists ? 'INFINITE' : 'VAZIO');
+    const syncTxt = ag.opencode?.exists ? 'ATIVO' : 'VAZIO';
     $('home-agent-sync').textContent = syncTxt;
-    $('home-agent-sync').className = 'tag ' + (ag.synced ? 'ok' : 'warn');
+    $('home-agent-sync').className = 'tag ' + (ag.opencode?.exists ? 'ok' : 'warn');
     $('ag-sync-pill').textContent = syncTxt;
-    agentTarget = ag.target || 'both';
+    agentTarget = (ag.target === 'project') ? 'project' : 'opencode';
     document.querySelectorAll('#ag-target-tabs button').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.target === agentTarget));
     });
 
-    $('tun-mode-badge').textContent = egress === 'infinite' ? 'Infinite IPv6' : egress === 'pool' ? 'Proxy Grátis' : egress === 'custom' ? 'Proxy' : 'Direto';
+    $('tun-mode-badge').textContent = egress === 'pool' ? 'Proxy Grátis' : egress === 'custom' ? 'Proxy Próprio' : 'Direto';
     document.querySelectorAll('#egress-mode-tabs button').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.egress === egress));
     });
@@ -422,24 +431,21 @@
     $('egress-custom-box').hidden = egress !== 'custom';
     $('sel-custom-type').value = cfg.custom_proxy_type || 'http';
     $('inp-custom-proxy').value = cfg.custom_proxy_addr || '';
-    $('btn-tun-toggle').textContent = inf.tunnel_running ? 'Parar Túnel' : 'Iniciar Túnel';
-    $('btn-tun-toggle').classList.toggle('bad', Boolean(inf.tunnel_running));
-    $('btn-tun-toggle').classList.toggle('neon', !inf.tunnel_running);
 
-    const tunKvKey = `${inf.proxy_url}|${inf.endpoint}|${inf.exit_ip}|${inf.current_lane}|${inf.lanes_spent}|${inf.lanes_total}`;
+    const activeProxyStr = egress === 'pool' && px.active ? px.active.addr : (egress === 'custom' && cfg.custom_proxy_addr ? cfg.custom_proxy_addr : 'Direto');
+    const tunKvKey = `${egress}|${activeProxyStr}|${inf.exit_ip}|${inf.latency_ms}|${px.count}`;
     if (tunKvKey !== lastTunKvKey) {
       lastTunKvKey = tunKvKey;
       $('tun-info-kv').innerHTML = `
-        <div class="kv"><small>Proxy</small><b>${esc(inf.proxy_url || 'OFF')}</b></div>
-        <div class="kv"><small>Endpoint</small><b>${esc(inf.endpoint || '—')}</b></div>
-        <div class="kv"><small>IPv6 Saída</small><b>${esc(inf.exit_ip || inf.current_lane || '—')}</b></div>
-        <div class="kv"><small>Usadas</small><b>${inf.lanes_spent || 0} / ${inf.lanes_total || 0}</b></div>
+        <div class="kv"><small>Modo</small><b>${esc($('tun-mode-badge').textContent)}</b></div>
+        <div class="kv"><small>Rota</small><b>${esc(activeProxyStr)}</b></div>
+        <div class="kv"><small>IP de Saída</small><b>${esc(inf.exit_ip || '—')}</b></div>
+        <div class="kv"><small>Latência</small><b>${inf.latency_ms > 0 ? `${inf.latency_ms}ms` : '—'}</b></div>
       `;
     }
 
-    $('oc-web-tag').textContent = inf.opencode_web_running ? `:${cfg.opencode_web_port || 4096}` : 'OFF';
-    $('oc-web-tag').className = 'tag ' + (inf.opencode_web_running ? 'ok' : '');
-    $('sel-oc-profile').value = cfg.opencode_profile || 'infinite';
+    $('oc-web-tag').textContent = chatLive ? `v${data.chat?.version || '2'} ON` : 'OFF';
+    $('oc-web-tag').className = 'tag ' + (chatLive ? 'ok' : '');
 
     $('gw-card-tag').textContent = gw.running ? `ON :${gw.port}` : 'OFF';
     $('gw-card-tag').className = 'tag ' + (gw.running ? 'ok' : '');
@@ -1052,25 +1058,10 @@
       switchTab('chat', true);
       window.openzazChat?.open();
     };
-    $('qt-tunnel').onclick = async () => {
-      const on = Boolean(appState?.infinite?.tunnel_running);
-      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
-      const r = await apiPost(on ? '/api/tunnel/stop' : '/api/tunnel/start');
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok && !on) sayUt('Túnel Route64 ativo.', 'success', 'upgrade');
-      refreshState();
-    };
-    $('qt-hop').onclick = async () => {
-      toast('Rotacionando IPv6…');
-      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
-      const r = await apiPost('/api/tunnel/hop', { mark_spent: true, verify: true });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok) sayUt('Nova lane IPv6 pronta.', 'success', 'upgrade');
-      refreshState();
-    };
+    $('qt-tunnel').onclick = () => $('btn-px-harvest').click();
+    $('qt-hop').onclick = () => $('btn-px-rotate').click();
     $('qt-gateway').onclick = async () => {
       const on = Boolean(appState?.gateway?.running);
-      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
       const r = await apiPost(on ? '/api/gateway/stop' : '/api/gateway/start');
       toast(r.ok ? r.message : r.error, !r.ok);
       refreshState();
@@ -1115,13 +1106,13 @@
     };
 
     $('btn-copy-lane').onclick = () => copyText($('home-lane-ip').textContent || '');
-    $('btn-home-test5').onclick = () => { switchTab('tunnel'); startLaneTest(5); };
+    $('btn-home-test5').onclick = () => $('btn-tun-probe').click();
     $('btn-home-wakelock').onclick = async () => {
       const r = await apiPost('/api/wakelock', { enabled: !Boolean(appState?.settings?.wakelock_enabled) });
       toast(r.ok ? r.message : r.error, !r.ok);
       refreshState();
     };
-    $('btn-home-view-agent').onclick = () => viewLiveAgentsMd('infinite');
+    $('btn-home-view-agent').onclick = () => viewLiveAgentsMd('opencode');
 
     document.querySelectorAll('#home-log-tabs button').forEach(b => { b.onclick = () => loadConsoleTab(b.dataset.log); });
     $('btn-copy-console').onclick = () => copyText($('home-console-box').textContent);
@@ -1134,30 +1125,21 @@
       toast('Proxy salvo.');
       refreshState();
     };
-    $('btn-tun-toggle').onclick = () => $('qt-tunnel').click();
-    $('btn-tun-hop').onclick = () => $('qt-hop').click();
+    $('btn-tun-hop').onclick = () => $('btn-px-rotate').click();
     $('btn-tun-probe').onclick = async () => {
       toast('Testando saída…');
       const r = await apiPost('/api/tunnel/probe');
       toast(r.ok ? `${r.ip} (${r.ms}ms)` : r.error, !r.ok);
       refreshState();
     };
-    $('btn-tun-reset').onclick = async () => {
-      const r = await apiPost('/api/tunnel/reset-spent');
-      toast(r.ok ? r.message : r.error, !r.ok);
-      await refreshState();
-      await loadLanes();
-    };
-    $('btn-test-lanes-5').onclick = () => startLaneTest(5);
     $('btn-run-doctor').onclick = async () => {
       const r = await apiGet('/api/doctor');
       $('doctor-results').innerHTML = (r.checks || []).map(c => `<div class="mini-row"><span>${c.ok ? '✓' : '✗'} ${esc(c.name)}</span><small class="mono muted">${esc(c.detail)}</small></div>`).join('');
     };
 
-    $('sel-oc-profile').onchange = () => apiPost('/api/settings', { opencode_profile: $('sel-oc-profile').value });
     $('btn-oc-start').onclick = () => $('qt-opencode').click();
     $('btn-oc-stop').onclick = async () => { const r = await apiPost('/api/opencode/stop'); toast(r.message); refreshState(); };
-    $('btn-oc-copy-inf').onclick = () => copyText('infinite-termux');
+    $('btn-oc-copy-inf').onclick = () => copyText('opencode');
     $('btn-oc-models').onclick = async () => {
       const box = $('oc-models-box'); box.hidden = false; box.textContent = 'Carregando…';
       const r = await apiGet('/api/models');
@@ -1166,15 +1148,6 @@
 
     $('btn-gw-toggle').onclick = () => $('qt-gateway').click();
     $('btn-gw-test').onclick = async () => { const r = await apiPost('/api/gateway/test'); toast(r.ok ? r.message : r.error, !r.ok); };
-
-    $('lanes-search').oninput = renderLanes;
-    document.querySelectorAll('#lanes-filter-tabs button').forEach(b => {
-      b.onclick = () => {
-        lanesFilter = b.dataset.lf;
-        document.querySelectorAll('#lanes-filter-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-        renderLanes();
-      };
-    });
 
     let mkDeb = 0;
     $('mk-search').oninput = () => { clearTimeout(mkDeb); mkDeb = setTimeout(() => loadMarket(true), 220); };
@@ -1192,7 +1165,6 @@
 
     $('ag-search').oninput = renderAgents;
     $('btn-new-preset').onclick = () => openNewPresetModal();
-    $('btn-ag-view-inf').onclick = () => viewLiveAgentsMd('infinite');
     $('btn-ag-view-oc').onclick = () => viewLiveAgentsMd('opencode');
     document.querySelectorAll('#ag-target-tabs button').forEach(b => {
       b.onclick = () => {
