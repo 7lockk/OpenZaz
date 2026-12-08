@@ -1,65 +1,22 @@
-/* openzaz/ui/ultrat.js — True 3D ASCII Sculpture Engine for ULTRA-T (Canvas 2D Z-Buffered, Mobile-First) */
+/* openzaz/ui/ultrat.js — Authentic Ben 10 Ultra-T (Galvanic Mechamorph) Vector Mascot & Living Circuit Transitions */
 (() => {
   'use strict';
 
-  const RAMP = ' .:-=+*#%@';
-  const RAMP_LEN = RAMP.length - 1;
-
   const PALETTES = {
-    green: {
-      circuit: ['#083b1d', '#0f7a38', '#00d957', '#00ff66', '#b8ffd4'],
-      eye:     ['#008a38', '#00e65c', '#00ff66', '#d8ffe8'],
-      white:   ['#202a24', '#4f6056', '#8da396', '#cbd9d0', '#f1f7f3'],
-      skin:    ['#09110d', '#13221a', '#1e3528', '#2d4c3b', '#416652'],
-      ring:    '#00ff66',
-      accent:  '#00ff66',
-      bright:  '#c8ffe0',
-    },
-    purple: {
-      circuit: ['#2a1047', '#5c2299', '#9d4edd', '#b967ff', '#ebd4ff'],
-      eye:     ['#6d28d9', '#a855f7', '#c084fc', '#f3e8ff'],
-      white:   ['#24202b', '#564e63', '#968ba8', '#d3cce0', '#f5f2fa'],
-      skin:    ['#0d0a12', '#1a1324', '#2a1e3b', '#3e2c57', '#523b73'],
-      ring:    '#b967ff',
-      accent:  '#b967ff',
-      bright:  '#f0dcff',
-    },
-    cyan: {
-      circuit: ['#073742', '#0b6e85', '#00b8d9', '#00e5ff', '#ccfbff'],
-      eye:     ['#008394', '#00d2eb', '#00e5ff', '#e0fcff'],
-      white:   ['#1e282b', '#4e6066', '#8ca4ab', '#ccdde3', '#f0f7fa'],
-      skin:    ['#081012', '#112024', '#1b3138', '#284852', '#3a626e'],
-      ring:    '#00e5ff',
-      accent:  '#00e5ff',
-      bright:  '#d4fbff',
-    },
-    red: {
-      circuit: ['#450a16', '#8f132c', '#e61c44', '#ff2a55', '#ffc7d2'],
-      eye:     ['#99112c', '#f01e47', '#ff2a55', '#ffd6df'],
-      white:   ['#2b2023', '#614d52', '#a38990', '#ded0d4', '#faf2f4'],
-      skin:    ['#12080a', '#241115', '#381b21', '#522830', '#6e3843'],
-      ring:    '#ff2a55',
-      accent:  '#ff2a55',
-      bright:  '#ffd1da',
-    },
-    gold: {
-      circuit: ['#423007', '#87620c', '#dba214', '#ffc82e', '#fff0bf'],
-      eye:     ['#9e7308', '#ebb31a', '#ffc82e', '#fff4cc'],
-      white:   ['#29261e', '#5e5848', '#9e957e', '#dbd5c5', '#f7f5ed'],
-      skin:    ['#121008', '#241f10', '#38301a', '#4f4425', '#695b33'],
-      ring:    '#ffc82e',
-      accent:  '#ffc82e',
-      bright:  '#fff2c4',
-    },
+    green:  { main: '#00ff62', mid: '#00c44b', dark: '#084a22', bright: '#c9ffe0', glow: 'rgba(0,255,98,0.28)' },
+    purple: { main: '#b967ff', mid: '#8e3de0', dark: '#3d1566', bright: '#efd9ff', glow: 'rgba(185,103,255,0.28)' },
+    cyan:   { main: '#00e5ff', mid: '#00a8c2', dark: '#064754', bright: '#d4fbff', glow: 'rgba(0,229,255,0.28)' },
+    red:    { main: '#ff2a4d', mid: '#cc1635', dark: '#590a18', bright: '#ffd1da', glow: 'rgba(255,42,77,0.30)' },
+    gold:   { main: '#ffc82e', mid: '#d19b11', dark: '#5c4205', bright: '#fff2c4', glow: 'rgba(255,200,46,0.28)' },
   };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const REDUCED_MOTION = () => {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
   };
 
-  /* Audio feedback (muted when setting enabled) */
   let audioCtx = null;
   function playTone(kind = 'chirp') {
     try { if (localStorage.getItem('openzaz.ultrat.muted') === '1') return; } catch {}
@@ -76,767 +33,244 @@
       if (kind === 'upgrade' || kind === 'morph') {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(240, now);
-        osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
+        osc.frequency.exponentialRampToValueAtTime(740, now + 0.16);
         gain.gain.setValueAtTime(0.025, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
         osc.start(now);
-        osc.stop(now + 0.21);
+        osc.stop(now + 0.22);
       } else if (kind === 'error') {
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(220, now);
-        osc.frequency.exponentialRampToValueAtTime(110, now + 0.15);
+        osc.frequency.exponentialRampToValueAtTime(115, now + 0.16);
         gain.gain.setValueAtTime(0.024, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
         osc.start(now);
-        osc.stop(now + 0.18);
+        osc.stop(now + 0.19);
       } else {
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(540, now);
-        osc.frequency.exponentialRampToValueAtTime(780, now + 0.07);
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
         gain.gain.setValueAtTime(0.02, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
         osc.start(now);
-        osc.stop(now + 0.11);
+        osc.stop(now + 0.12);
       }
     } catch {}
   }
 
   /* ============================================================================
-     1. PROCEDURAL 3D ULTRA-T SCULPTURE GEOMETRY (Pre-baked vertex cloud + normals)
-     Material codes:
-       0 = Black Mechamorph skin
-       1 = Glowing neon PCB circuit trace
-       2 = Signature white chest/belly armor plate
-       3 = Iconic concentric neon green Ring Eye
-       4 = Chest Omnitrix emblem core
-       5 = Holographic orbital HUD ring
+     1. AUTHENTIC BEN 10 CLASSIC ULTRA-T (GALVANIC MECHAMORPH) VECTOR ARTWORK
+     Crisp layered SVG: volumetric black biomechanical body, signature stark
+     white front chest/belly armor, centered Omnitrix chest dial, oversized
+     glowing concentric green ring eye, and symmetrical Ben 10 PCB circuitry.
      ============================================================================ */
-  function buildUltraTGeometry(densityScale = 1.0) {
-    // Packed Float32 arrays for zero-GC inner loop: [x, y, z, nx, ny, nz, mat, phase]
-    const list = [];
-    const pushPt = (x, y, z, nx, ny, nz, mat, phase = 0) => {
-      const l = Math.hypot(nx, ny, nz) || 1;
-      list.push(x, y, z, nx / l, ny / l, nz / l, mat, phase);
-    };
+  const ULTRA_T_SVG = `
+  <svg class="ut-svg" viewBox="0 0 260 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ultra-T Galvanic Mechamorph">
+    <defs>
+      <linearGradient id="ut-black-body" x1="15%" y1="5%" x2="85%" y2="95%">
+        <stop offset="0%" stop-color="#192820"/>
+        <stop offset="28%" stop-color="#09100c"/>
+        <stop offset="72%" stop-color="#040705"/>
+        <stop offset="100%" stop-color="#0c1711"/>
+      </linearGradient>
+      <linearGradient id="ut-head-sheen" x1="20%" y1="0%" x2="80%" y2="100%">
+        <stop offset="0%" stop-color="#2a4234" stop-opacity="0.72"/>
+        <stop offset="45%" stop-color="#09100c" stop-opacity="0.1"/>
+        <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="ut-white-chest" x1="50%" y1="0%" x2="50%" y2="100%">
+        <stop offset="0%" stop-color="#f7fcf9"/>
+        <stop offset="52%" stop-color="#e5efe9"/>
+        <stop offset="100%" stop-color="#c3d4ca"/>
+      </linearGradient>
+      <radialGradient id="ut-aura" cx="50%" cy="38%" r="48%">
+        <stop offset="0%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.22"/>
+        <stop offset="55%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.05"/>
+        <stop offset="100%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="ut-pad-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0.34"/>
+        <stop offset="100%" stop-color="var(--ut-main, #00ff62)" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
 
-    const s = clamp(densityScale, 0.65, 1.15);
+    <ellipse cx="130" cy="135" rx="112" ry="125" fill="url(#ut-aura)"/>
 
-    // A) Sleek Aerodynamic Head (classic Galvanic Mechamorph dome)
-    const headLat = Math.round(24 * s);
-    const headLon = Math.round(36 * s);
-    for (let i = 0; i <= headLat; i++) {
-      const v = i / headLat;
-      const phi = v * Math.PI; // 0 top .. PI bottom
-      const sinP = Math.sin(phi);
-      const cosP = Math.cos(phi);
-      // Slight teardrop taper at chin
-      const chinTaper = cosP < 0 ? 1 + cosP * 0.18 : 1 - cosP * 0.06;
-      const rx = 0.50 * chinTaper;
-      const ry = 0.56;
-      const rz = 0.48 * chinTaper;
-      const cy = -0.96;
+    <!-- Living biomechanical plinth & circuit conduits connecting into OpenZaz UI -->
+    <g class="ut-plinth">
+      <ellipse cx="130" cy="285" rx="76" ry="14" fill="url(#ut-pad-glow)"/>
+      <ellipse cx="130" cy="285" rx="64" ry="10" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1.3" stroke-opacity="0.7"/>
+      <ellipse cx="130" cy="285" rx="44" ry="6.2" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1" stroke-dasharray="10 7" stroke-opacity="0.55" class="ut-ring-spin"/>
+      <path d="M68 285 L44 285 L34 297 L10 297 M192 285 L216 285 L226 297 L250 297 M130 295 L130 309" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1.3" stroke-opacity="0.55"/>
+      <circle cx="34" cy="297" r="2.2" fill="var(--ut-main, #00ff62)"/>
+      <circle cx="226" cy="297" r="2.2" fill="var(--ut-main, #00ff62)"/>
+    </g>
 
-      for (let j = 0; j < headLon; j++) {
-        const theta = (j / headLon) * Math.PI * 2;
-        const x = rx * sinP * Math.sin(theta);
-        const y = cy - ry * cosP;
-        const z = rz * sinP * Math.cos(theta);
-        const nx = sinP * Math.sin(theta) / rx;
-        const ny = -cosP / ry;
-        const nz = sinP * Math.cos(theta) / rz;
+    <!-- Floating nanite motes (active on THINKING/EXECUTING) -->
+    <g class="ut-motes">
+      <circle class="ut-mote m1" cx="44" cy="112" r="2.1"/>
+      <circle class="ut-mote m2" cx="216" cy="96" r="1.8"/>
+      <circle class="ut-mote m3" cx="54" cy="214" r="1.7"/>
+      <circle class="ut-mote m4" cx="208" cy="204" r="2.2"/>
+      <circle class="ut-mote m5" cx="130" cy="16" r="1.6"/>
+    </g>
 
-        let mat = 0;
-        let phase = (y + 1.6) * 1.4;
+    <!-- FULL-BODY ULTRA-T RIG -->
+    <g class="ut-rig">
+      <!-- LEGS -->
+      <g class="ut-legs">
+        <path d="M107 180 C97 210 95 244 97 268 C97 278 86 283 80 286 C86 291 107 290 112 282 C116 272 115 246 118 222 C121 206 124 196 127 190 Z"
+              fill="url(#ut-black-body)" stroke="#1b3024" stroke-width="1.1"/>
+        <path d="M153 180 C163 210 165 244 163 268 C163 278 174 283 180 286 C174 291 153 290 148 282 C144 272 145 246 142 222 C139 206 136 196 133 190 Z"
+              fill="url(#ut-black-body)" stroke="#1b3024" stroke-width="1.1"/>
+        <path class="ut-trace" d="M109 190 L103 214 L110 228 L106 254 L94 277 M117 204 L113 224"/>
+        <path class="ut-trace ut-trace-alt" d="M151 190 L157 214 L150 228 L154 254 L166 277 M143 204 L147 224"/>
+        <path class="ut-pulse" d="M109 190 L103 214 L110 228 L106 254 L94 277"/>
+        <path class="ut-pulse ut-pulse-d2" d="M151 190 L157 214 L150 228 L154 254 L166 277"/>
+      </g>
 
-        // Front face: Oversized Classic Upgrade Concentric Green Ring Eye!
-        if (z > 0.26) {
-          const ex = x / 0.24;
-          const ey = (y - (cy + 0.03)) / 0.18;
-          const er = Math.hypot(ex, ey);
-          if (er >= 0.58 && er <= 1.08) {
-            mat = 3; // glowing eye ring
-            phase = Math.atan2(ey, ex);
-          } else if (er < 0.58) {
-            // dark optic iris cavity (subtle center dot)
-            mat = er < 0.18 ? 3 : 0;
-            if (mat === 0) continue; // keep center deeply hollow like Ben 10 Upgrade!
-          }
-        }
+      <!-- LEFT ARM -->
+      <g class="ut-arm ut-arm-l">
+        <path d="M89 96 C66 101 56 122 52 152 C49 174 52 192 58 206 L51 221 L59 216 L60 226 L67 215 L73 219 L72 203 C68 184 71 160 77 140 C81 126 88 119 96 117 Z"
+              fill="url(#ut-black-body)" stroke="#1b3024" stroke-width="1.1"/>
+        <path class="ut-trace" d="M84 103 L69 116 L63 144 L67 166 L61 186 L63 204 M72 132 L57 144 L56 164"/>
+        <path class="ut-pulse ut-pulse-d1" d="M84 103 L69 116 L63 144 L67 166 L61 186 L63 204"/>
+        <circle class="ut-node" cx="63" cy="204" r="2.1"/>
+        <circle class="ut-node" cx="56" cy="164" r="1.7"/>
+      </g>
 
-        // Symmetrical PCB circuit lines across dome & temples
-        if (mat === 0) {
-          const ax = Math.abs(x);
-          const onCrown = ax < 0.055 && y < cy - 0.16 && z > 0.05;
-          const onTemple = Math.abs(ax - 0.30) < 0.045 && y > cy - 0.38 && y < cy + 0.32;
-          const onBand = Math.abs(y - (cy - 0.28)) < 0.04 && ax > 0.10 && ax < 0.36;
-          const onBack = z < -0.18 && (Math.abs(ax - 0.16) < 0.045 || Math.abs(y - cy) < 0.045);
-          if (onCrown || onTemple || onBand || onBack) {
-            mat = 1;
-          }
-        }
+      <!-- RIGHT ARM -->
+      <g class="ut-arm ut-arm-r">
+        <path d="M171 96 C194 101 204 122 208 152 C211 174 208 192 202 206 L209 221 L201 216 L200 226 L193 215 L187 219 L188 203 C192 184 189 160 183 140 C179 126 172 119 164 117 Z"
+              fill="url(#ut-black-body)" stroke="#1b3024" stroke-width="1.1"/>
+        <path class="ut-trace ut-trace-alt" d="M176 103 L191 116 L197 144 L193 166 L199 186 L197 204 M188 132 L203 144 L204 164"/>
+        <path class="ut-pulse ut-pulse-d3" d="M176 103 L191 116 L197 144 L193 166 L199 186 L197 204"/>
+        <circle class="ut-node" cx="197" cy="204" r="2.1"/>
+        <circle class="ut-node" cx="204" cy="164" r="1.7"/>
+      </g>
 
-        pushPt(x, y, z, nx, ny, nz, mat, phase);
-      }
-    }
+      <!-- HEAD + FLUID NECK + ATHLETIC TORSO -->
+      <g class="ut-torso-head">
+        <path d="M130 22 C158 22 167 40 163 63 C160 76 155 83 176 94 C182 108 175 135 162 158 C157 169 158 180 153 190 C140 198 120 198 107 190 C102 180 103 169 98 158 C85 135 78 108 84 94 C105 83 100 76 97 63 C93 40 102 22 130 22 Z"
+              fill="url(#ut-black-body)" stroke="#244030" stroke-width="1.25"/>
+        <path d="M130 23 C156 23 165 40 161 62 C158 74 153 81 171 91 C146 86 114 86 89 91 C107 81 102 74 99 62 C95 40 104 23 130 23 Z"
+              fill="url(#ut-head-sheen)"/>
 
-    // B) Fluid Neck seamlessly merging head into torso
-    const neckRows = Math.round(8 * s);
-    const neckCols = Math.round(22 * s);
-    for (let i = 0; i <= neckRows; i++) {
-      const u = i / neckRows;
-      const y = lerp(-0.46, -0.22, u);
-      const r = lerp(0.25, 0.34, u);
-      for (let j = 0; j < neckCols; j++) {
-        const a = (j / neckCols) * Math.PI * 2;
-        const x = Math.sin(a) * r;
-        const z = Math.cos(a) * r * 0.9;
-        const isWhiteCollar = z > 0.14 && Math.abs(x) < 0.20 && u > 0.45;
-        const isCircuit = Math.abs(Math.abs(x) - 0.20) < 0.045;
-        const mat = isCircuit ? 1 : (isWhiteCollar ? 2 : 0);
-        pushPt(x, y, z, Math.sin(a), 0.1, Math.cos(a), mat, u * 2);
-      }
-    }
+        <!-- SIGNATURE CLASSIC BEN 10 STARK WHITE CHEST & BELLY PANEL -->
+        <path d="M130 82 C148 82 158 92 159 107 C160 126 151 143 148 161 C146 174 142 184 130 193 C118 184 114 174 112 161 C109 143 100 126 101 107 C102 92 112 82 130 82 Z"
+              fill="url(#ut-white-chest)"/>
+        <path class="ut-chest-trim" d="M130 82 C148 82 158 92 159 107 C160 126 151 143 148 161 C146 174 142 184 130 193 C118 184 114 174 112 161 C109 143 100 126 101 107 C102 92 112 82 130 82 Z"
+              fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="2.1"/>
+        <path d="M111 126 Q130 133 149 126 M116 148 Q130 153 144 148" fill="none" stroke="rgba(6,38,18,0.16)" stroke-width="1.2" stroke-linecap="round"/>
 
-    // C) Sculpted Athletic Torso (broad V-taper shoulders -> waist) + Signature White Front Chest Plate + Omnitrix Core
-    const torsoRows = Math.round(30 * s);
-    const torsoCols = Math.round(42 * s);
-    for (let i = 0; i <= torsoRows; i++) {
-      const u = i / torsoRows; // 0 shoulders .. 1 waist/pelvis
-      const y = lerp(-0.24, 1.02, u);
-      // Athletic V-taper silhouette
-      const shoulderBulge = Math.exp(-Math.pow((u - 0.16) / 0.22, 2)) * 0.26;
-      const rx = lerp(0.68, 0.40, Math.pow(u, 0.82)) + shoulderBulge;
-      const rz = lerp(0.38, 0.29, u) + shoulderBulge * 0.25;
+        <!-- CENTERED CLASSIC OMNITRIX CHEST EMBLEM -->
+        <g class="ut-emblem" transform="translate(130, 113)">
+          <circle r="13.5" fill="#0b120e" stroke="#314439" stroke-width="1.8"/>
+          <circle r="11" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1.9"/>
+          <polygon points="-7.2,-6.8 7.2,-6.8 0,0" fill="var(--ut-main, #00ff62)" class="ut-emblem-core"/>
+          <polygon points="-7.2,6.8 7.2,6.8 0,0" fill="var(--ut-main, #00ff62)" class="ut-emblem-core"/>
+          <circle r="2.1" fill="var(--ut-bright, #c9ffe0)"/>
+        </g>
 
-      for (let j = 0; j < torsoCols; j++) {
-        const a = (j / torsoCols) * Math.PI * 2;
-        const x = Math.sin(a) * rx;
-        const z = Math.cos(a) * rz;
-        const nx = Math.sin(a) / rx;
-        const ny = (u < 0.15 ? -0.35 : 0.08);
-        const nz = Math.cos(a) / rz;
+        <!-- AUTHENTIC SYMMETRICAL HEAD, SHOULDER & FLANK PCB CIRCUITRY -->
+        <g class="ut-circuits">
+          <path class="ut-trace" d="M130 23 L130 35"/>
+          <path class="ut-trace" d="M119 26 L119 36 L106 45 L106 62 L114 73 M100 54 L106 54"/>
+          <path class="ut-trace ut-trace-alt" d="M141 26 L141 36 L154 45 L154 62 L146 73 M160 54 L154 54"/>
+          <path class="ut-trace" d="M113 79 L98 87 L87 98 L90 116"/>
+          <path class="ut-trace ut-trace-alt" d="M147 79 L162 87 L173 98 L170 116"/>
+          <path class="ut-trace" d="M91 114 L98 128 L98 148 L106 162 M91 138 L98 138"/>
+          <path class="ut-trace ut-trace-alt" d="M169 114 L162 128 L162 148 L154 162 M169 138 L162 138"/>
+          <path class="ut-pulse" d="M119 26 L119 36 L106 45 L106 62 L114 73"/>
+          <path class="ut-pulse ut-pulse-d2" d="M141 26 L141 36 L154 45 L154 62 L146 73"/>
+          <path class="ut-pulse ut-pulse-d1" d="M91 114 L98 128 L98 148 L106 162"/>
+          <path class="ut-pulse ut-pulse-d3" d="M169 114 L162 128 L162 148 L154 162"/>
+          <circle class="ut-node" cx="130" cy="35" r="1.8"/>
+          <circle class="ut-node" cx="114" cy="73" r="1.7"/>
+          <circle class="ut-node" cx="146" cy="73" r="1.7"/>
+          <circle class="ut-node" cx="106" cy="162" r="1.7"/>
+          <circle class="ut-node" cx="154" cy="162" r="1.7"/>
+        </g>
 
-        let mat = 0;
-        const ax = Math.abs(x);
-        // Classic Ben 10 Upgrade white front chest & belly chevron!
-        const whiteHalfW = lerp(0.42, 0.19, u) * (u < 0.12 ? lerp(0.55, 1.0, u / 0.12) : 1);
-        const inFront = z > rz * 0.35;
+        <!-- ICONIC OVERSIZED GLOWING GREEN CONCENTRIC RING EYE -->
+        <g class="ut-eye-wrap" transform="translate(130, 56)">
+          <ellipse cx="0" cy="0" rx="23" ry="18" fill="var(--ut-main, #00ff62)" fill-opacity="0.16" class="ut-eye-halo"/>
+          <g class="ut-eye-blink">
+            <ellipse cx="0" cy="0" rx="16.5" ry="12.5" fill="#010302"/>
+            <ellipse cx="0" cy="0" rx="14.5" ry="10.8" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="5.2" class="ut-eye-ring"/>
+            <ellipse cx="0" cy="0" rx="14.5" ry="10.8" fill="none" stroke="var(--ut-bright, #c9ffe0)" stroke-width="1.6"/>
+            <ellipse cx="0" cy="0" rx="8.8" ry="6.2" fill="#020603"/>
+            <ellipse cx="0" cy="0" rx="5.2" ry="3.5" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1" stroke-opacity="0.5"/>
+          </g>
+          <g class="ut-eye-reticle">
+            <circle r="19.5" fill="none" stroke="var(--ut-bright, #c9ffe0)" stroke-width="1.3" stroke-dasharray="10 14"/>
+          </g>
+          <line class="ut-optic-beam" x1="0" y1="0" x2="0" y2="-62" stroke="var(--ut-main, #00ff62)" stroke-width="4" stroke-linecap="round"/>
+        </g>
+      </g>
+    </g>
+  </svg>`;
 
-        if (inFront) {
-          // Centered Omnitrix Emblem on upper chest
-          const ox = x / 0.16;
-          const oy = (y - 0.12) / 0.16;
-          const or = Math.hypot(ox, oy);
-          if (or <= 1.05) {
-            mat = (or > 0.72 || Math.abs(ox) <= Math.abs(oy) * 0.95) ? 4 : 0;
-          } else if (Math.abs(ax - whiteHalfW) < 0.055) {
-            // Glowing green PCB outline hugging the white plate
-            mat = 1;
-          } else if (ax < whiteHalfW) {
-            mat = 2; // signature white chest/belly plate
-          }
-        }
-
-        // Side flanks & back PCB circuit traces
-        if (mat === 0) {
-          const onFlank = Math.abs(ax - rx * 0.86) < 0.06 && (Math.abs(Math.sin(u * 14)) > 0.25);
-          const onRib = Math.abs(u - 0.35) < 0.045 || Math.abs(u - 0.65) < 0.045;
-          const onSpine = z < -rz * 0.55 && (ax < 0.06 || Math.abs(ax - 0.24) < 0.045);
-          if (onFlank || (onRib && !inFront) || onSpine) {
-            mat = 1;
-          }
-        }
-
-        pushPt(x, y, z, nx, ny, nz, mat, u * 3.0 + ax);
-      }
-    }
-
-    // D) Left & Right Sculpted Shoulders + Arms with Glowing Circuit Stripes
-    const armRows = Math.round(20 * s);
-    const armCols = Math.round(16 * s);
-    for (const side of [-1, 1]) {
-      for (let i = 0; i <= armRows; i++) {
-        const u = i / armRows;
-        const cx = side * (0.76 + Math.sin(u * Math.PI * 0.7) * 0.24 + u * 0.08);
-        const cy = lerp(-0.14, 0.98, u);
-        const cz = Math.sin(u * Math.PI) * 0.10;
-        const r = lerp(0.22, 0.13, u) * (u < 0.25 ? 1.18 : 1.0);
-        for (let j = 0; j < armCols; j++) {
-          const a = (j / armCols) * Math.PI * 2;
-          const x = cx + Math.cos(a) * r;
-          const y = cy + Math.sin(a) * r * 0.12;
-          const z = cz + Math.sin(a) * r;
-          const onOuterTrace = (Math.cos(a) * side > 0.45 && Math.abs(Math.sin(a)) < 0.45) || (Math.abs(u - 0.48) < 0.055);
-          pushPt(x, y, z, Math.cos(a), 0, Math.sin(a), onOuterTrace ? 1 : 0, u * 2.5 + (side > 0 ? 0.5 : 0));
-        }
-      }
-    }
-
-    // E) Subtle Orbital Holographic Telemetry Ring around Upgrade
-    const ringPts = Math.round(52 * s);
-    for (let i = 0; i < ringPts; i++) {
-      if (i % 5 === 0) continue; // dashed industrial HUD segments
-      const a = (i / ringPts) * Math.PI * 2;
-      const R = 1.46;
-      const x = Math.cos(a) * R;
-      const z = Math.sin(a) * R;
-      const y = 0.22 + Math.sin(a * 2) * 0.06;
-      pushPt(x, y, z, Math.cos(a), 0.3, Math.sin(a), 5, a);
-    }
-
-    return new Float32Array(list);
-  }
-
-  /* Lightweight 3D ASCII target shapes for tab-switch upgrade morphs */
-  function buildMorphShape(tab) {
-    const pts = [];
-    const add = (x, y, z, isAccent) => pts.push(x, y, z, isAccent ? 1 : 0);
-    if (tab === 'chat') {
-      // 3D Holographic Smartphone / Terminal Slab + floating wings
-      for (let y = -1.1; y <= 1.1; y += 0.14) {
-        for (let x = -0.68; x <= 0.68; x += 0.14) {
-          const edge = Math.abs(x) > 0.55 || Math.abs(y) > 0.94;
-          const eye = Math.hypot(x / 0.34, (y + 0.18) / 0.26);
-          if (edge || (eye > 0.68 && eye < 1.05) || (y > 0.38 && y < 0.72 && Math.abs(x) < 0.44 && Math.abs((y * 10) % 2) < 0.9)) {
-            add(x, y, 0.12, eye < 1.05 || edge);
-          }
-        }
-      }
-      for (const s of [-1, 1]) {
-        for (let y = -0.55; y <= 0.55; y += 0.16) add(s * 0.98, y, -0.05, true);
-      }
-    } else if (tab === 'market') {
-      // 3D Isometric Cyber Vault Cube
-      const step = 0.22;
-      for (let a = -0.88; a <= 0.88; a += step) {
-        for (let b = -0.88; b <= 0.88; b += step) {
-          const edge = Math.abs(a) > 0.72 || Math.abs(b) > 0.72;
-          if (!edge && Math.hypot(a, b) > 0.36) continue;
-          add(a, b, 0.88, edge);
-          add(a, b, -0.88, edge);
-          add(a, 0.88, b, edge);
-          add(a, -0.88, b, edge);
-          add(0.88, a, b, edge);
-          add(-0.88, a, b, edge);
-        }
-      }
-    } else if (tab === 'tunnel') {
-      // 3D Orbital Relay Spire + concentric signal rings
-      for (let y = -1.1; y <= 1.05; y += 0.12) {
-        const r = lerp(0.08, 0.78, (y + 1.1) / 2.15);
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2;
-          add(Math.cos(a) * r, y, Math.sin(a) * r, i % 2 === 0);
-        }
-      }
-      for (const rr of [0.55, 0.95, 1.32]) {
-        for (let i = 0; i < 24; i++) {
-          const a = (i / 24) * Math.PI * 2;
-          add(Math.cos(a) * rr, -0.95, Math.sin(a) * rr, true);
-        }
-      }
-    } else if (tab === 'agents') {
-      // 3D Neural Microchip Core + radiating pins
-      for (let x = -0.7; x <= 0.7; x += 0.14) {
-        for (let y = -0.7; y <= 0.7; y += 0.14) {
-          const edge = Math.abs(x) > 0.56 || Math.abs(y) > 0.56;
-          const ring = Math.abs(Math.hypot(x, y) - 0.34) < 0.09;
-          if (edge || ring) add(x, y, 0.15, true);
-        }
-      }
-      for (let i = -2; i <= 2; i++) {
-        const p = i * 0.25;
-        for (let d = 0.78; d <= 1.24; d += 0.14) {
-          add(p, -d, 0, true); add(p, d, 0, true);
-          add(-d, p, 0, true); add(d, p, 0, true);
-        }
-      }
-    } else {
-      // 3D Torus / Overclock Matrix
-      for (let u = 0; u < 28; u++) {
-        const a = (u / 28) * Math.PI * 2;
-        for (let v = 0; v < 12; v++) {
-          const b = (v / 12) * Math.PI * 2;
-          const R = 0.85, r = 0.26;
-          add((R + r * Math.cos(b)) * Math.cos(a), (R + r * Math.cos(b)) * Math.sin(a), r * Math.sin(b), v % 3 === 0);
-        }
-      }
-    }
-    return new Float32Array(pts);
-  }
-
-  /* ============================================================================
-     2. STATE MACHINE (REAL SYSTEM STATES: READY, THINKING, EXECUTING, SUCCESS, ERROR)
-     ============================================================================ */
   const st = {
-    mode: 'READY', // READY | THINKING | EXECUTING | SUCCESS | ERROR
-    modeUntil: 0,
+    mode: 'READY',
     color: 'green',
     evil: false,
-    visible: true,
-    time: 0,
-    lastTs: 0,
-    lastDrawTs: 0,
-    raf: 0,
-    yaw: 0,
-    pitch: 0.06,
-    dragYaw: 0,
-    dragging: false,
-    dragLastX: 0,
-    blink: 0,
-    nextBlink: 3.1,
-    scanPulse: 0,
+    modeTimer: 0,
+    blinkTimer: 0,
     bubbleTimer: 0,
-    geom: null,
   };
 
-  function effectiveMode() {
-    if (st.modeUntil && st.time >= st.modeUntil && (st.mode === 'SUCCESS' || st.mode === 'ERROR')) {
-      st.mode = 'READY';
-      st.modeUntil = 0;
-      syncDomState();
-    }
-    return st.mode;
-  }
-
   function activePalette() {
-    const m = effectiveMode();
-    if (m === 'ERROR' || st.evil) return PALETTES.red;
+    if (st.mode === 'ERROR' || st.evil) return PALETTES.red;
     return PALETTES[st.color] || PALETTES.green;
   }
 
-  function syncDomState() {
-    const m = st.mode;
+  function applyVisualVars() {
+    const pal = activePalette();
+    const root = document.documentElement;
+    root.style.setProperty('--ut-main', pal.main);
+    root.style.setProperty('--ut-bright', pal.bright);
+
     const comp = document.querySelector('.companion');
     if (comp) {
-      comp.dataset.state = m.toLowerCase();
-      comp.dataset.mood = m.toLowerCase();
+      comp.dataset.state = st.mode.toLowerCase();
+      comp.dataset.mood = st.mode.toLowerCase();
       comp.dataset.color = st.color;
       comp.dataset.evil = st.evil ? '1' : '0';
     }
     const moodEl = document.getElementById('mood');
-    if (moodEl) moodEl.textContent = m;
-  }
+    if (moodEl) moodEl.textContent = st.mode;
 
-  /* ============================================================================
-     3. ZERO-GC Z-BUFFERED 3D ASCII CANVAS 2D RENDERER
-     ============================================================================ */
-  let canvas = null;
-  let ctx = null;
-  let cssW = 300;
-  let cssH = 260;
-  let cols = 58;
-  let rows = 30;
-  let cellW = 5.2;
-  let cellH = 8.6;
-  let fontStr = '700 8.5px "JetBrains Mono", ui-monospace, Menlo, monospace';
-  let zBuf = null;
-  let chBuf = null;
-  let colBuf = null;
-
-  // Executing orbit particles
-  const particles = Array.from({ length: 18 }, (_, i) => ({
-    a: (i / 18) * Math.PI * 2,
-    r: 1.05 + (i % 4) * 0.24,
-    y: -0.9 + (i / 18) * 1.9,
-    sp: 1.4 + (i % 3) * 0.55,
-    ch: ['+', '*', '·', ':', '×'][i % 5],
-  }));
-
-  function detectQuality() {
-    const cores = navigator.hardwareConcurrency || 4;
-    const mem = navigator.deviceMemory || 4;
-    if (cores <= 4 || mem <= 3) return { cols: 48, rows: 26, density: 0.78 };
-    return { cols: 58, rows: 31, density: 1.0 };
-  }
-
-  function setupCanvas() {
-    canvas = document.getElementById('ultrat-canvas');
-    if (!canvas) return;
-    const q = detectQuality();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = canvas.getBoundingClientRect();
-    cssW = Math.max(240, Math.round(rect.width || 300));
-    cssH = Math.max(210, Math.round(rect.height || 256));
-
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    ctx = canvas.getContext('2d', { alpha: true });
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    cols = q.cols;
-    rows = q.rows;
-    cellW = cssW / cols;
-    cellH = cssH / rows;
-    const fs = Math.max(7.5, Math.min(cellH * 0.98, cellW * 1.62));
-    fontStr = `700 ${fs.toFixed(1)}px "JetBrains Mono", ui-monospace, Menlo, monospace`;
-
-    const size = cols * rows;
-    zBuf = new Float32Array(size);
-    chBuf = new Uint8Array(size);
-    colBuf = new Array(size);
-
-    if (!st.geom) st.geom = buildUltraTGeometry(q.density);
-  }
-
-  function renderFrame() {
-    if (!ctx || !st.geom || !zBuf) return;
-    const mode = effectiveMode();
-    const pal = activePalette();
-    const t = st.time;
-
-    const total = cols * rows;
-    zBuf.fill(-1e9);
-    chBuf.fill(0);
-
-    // Camera rotation driven smoothly by real system state
-    let autoYaw = Math.sin(t * 0.65) * 0.34; // poised READY sway
-    let breathe = Math.sin(t * 2.1) * 0.035;
-    let ringSpin = t * 0.55;
-    let shakeX = 0;
-
-    if (mode === 'THINKING') {
-      autoYaw = Math.sin(t * 1.25) * 0.52;
-      breathe = Math.sin(t * 4.2) * 0.05;
-      ringSpin = t * 1.7;
-    } else if (mode === 'EXECUTING') {
-      autoYaw = (t * 0.95) % (Math.PI * 2);
-      breathe = Math.sin(t * 6.0) * 0.055;
-      ringSpin = t * 3.1;
-    } else if (mode === 'SUCCESS') {
-      autoYaw = Math.sin(t * 1.8) * 0.28;
-      ringSpin = t * 2.4;
-    } else if (mode === 'ERROR') {
-      autoYaw = Math.sin(t * 1.1) * 0.22;
-      shakeX = Math.sin(t * 36) * 0.04;
-      ringSpin = -t * 1.6;
-    }
-
-    st.dragYaw *= st.dragging ? 1.0 : 0.92;
-    const yaw = autoYaw + st.dragYaw;
-    const pitch = st.pitch + Math.sin(t * 0.9) * 0.04;
-
-    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-    const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
-    const cosR = Math.cos(ringSpin), sinR = Math.sin(ringSpin);
-
-    // Directional key light (top-front-right) + subtle pulse
-    const lx = 0.42, ly = -0.52, lz = 0.74;
-    const blinkActive = st.blink > 0.15 && st.blink < 0.85;
-    const successSweepY = mode === 'SUCCESS' ? lerp(-1.5, 1.3, clamp(1 - (st.modeUntil - t) / 1.4, 0, 1)) : -99;
-    const pulseBoost = mode === 'THINKING' ? (0.18 * Math.sin(t * 5.2)) : (mode === 'EXECUTING' ? 0.24 : 0);
-
-    const camDist = 3.55;
-    const fovX = cols * 0.76;
-    const fovY = rows * 0.78;
-    const halfC = cols * 0.5;
-    const halfR = rows * 0.47;
-
-    const g = st.geom;
-    const len = g.length;
-
-    for (let i = 0; i < len; i += 8) {
-      let x = g[i];
-      let y = g[i + 1] + breathe;
-      let z = g[i + 2];
-      let nx = g[i + 3];
-      let ny = g[i + 4];
-      let nz = g[i + 5];
-      const mat = g[i + 6];
-      const phase = g[i + 7];
-
-      // Orbital ring rotates independently
-      let rx, rz, rnx, rnz;
-      if (mat === 5) {
-        rx = x * cosR - z * sinR;
-        rz = x * sinR + z * cosR;
-        rnx = nx * cosR - nz * sinR;
-        rnz = nx * sinR + nz * cosR;
-      } else {
-        rx = x * cosY - z * sinY;
-        rz = x * sinY + z * cosY;
-        rnx = nx * cosY - nz * sinY;
-        rnz = nx * sinY + nz * cosY;
-      }
-
-      const py = y * cosP - rz * sinP;
-      const pz = y * sinP + rz * cosP;
-      const pny = ny * cosP - rnz * sinP;
-      const pnz = ny * sinP + rnz * cosP;
-
-      // Back-face cull opaque body surfaces for crisp 3D solidity
-      if (mat !== 5 && pnz < -0.18) continue;
-
-      const invZ = 1 / (camDist - pz);
-      const sx = Math.round(halfC + (rx + shakeX) * fovX * invZ);
-      const sy = Math.round(halfR + py * fovY * invZ);
-      if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
-
-      const idx = sy * cols + sx;
-      if (pz <= zBuf[idx]) continue;
-
-      // Blink hides upper/lower eye band briefly
-      if (mat === 3 && blinkActive && Math.abs(y + 0.93) > 0.05) continue;
-
-      // True 3D Lambertian + Fresnel rim illumination
-      const diff = Math.max(0, rnx * lx + pny * ly + pnz * lz);
-      const rim = Math.pow(1 - clamp(Math.abs(pnz), 0, 1), 2.1) * 0.45;
-      let lum = clamp(0.14 + diff * 0.78 + rim + pulseBoost, 0.06, 1.0);
-
-      // Success sweep wave highlight
-      const onSuccessWave = mode === 'SUCCESS' && Math.abs(y - successSweepY) < 0.24;
-      const onTapScan = st.scanPulse > 0 && Math.abs(y - lerp(-1.4, 1.2, 1 - st.scanPulse)) < 0.2;
-
-      let chIdx;
-      let color;
-
-      if (mat === 3) {
-        // Iconic glowing concentric Upgrade eye
-        const eyePulse = 0.78 + 0.22 * Math.sin(t * (mode === 'THINKING' ? 9 : 4) + phase * 2);
-        lum = clamp(eyePulse + (mode === 'EXECUTING' ? 0.15 : 0), 0.55, 1.0);
-        chIdx = Math.round(lerp(6, RAMP_LEN, lum));
-        color = pal.eye[Math.min(pal.eye.length - 1, Math.floor(lum * pal.eye.length))];
-      } else if (mat === 4) {
-        // Omnitrix chest core
-        lum = clamp(0.72 + 0.25 * Math.sin(t * 3.8), 0.5, 1.0);
-        chIdx = Math.round(lerp(6, RAMP_LEN, lum));
-        color = pal.eye[pal.eye.length - 1];
-      } else if (mat === 1 || onSuccessWave || onTapScan) {
-        // Glowing neon PCB circuits with traveling energy wave
-        const flow = 0.5 + 0.5 * Math.sin(phase * 2.6 - t * (mode === 'EXECUTING' ? 8.5 : 3.2));
-        const clum = clamp(0.45 + diff * 0.35 + flow * 0.35 + (onSuccessWave || onTapScan ? 0.3 : 0), 0.3, 1.0);
-        chIdx = Math.round(lerp(4, RAMP_LEN, clum));
-        color = pal.circuit[Math.min(pal.circuit.length - 1, Math.floor(clum * pal.circuit.length))];
-      } else if (mat === 2) {
-        // Signature white front chest/belly armor plate
-        chIdx = Math.round(lerp(3, RAMP_LEN, lum));
-        color = pal.white[Math.min(pal.white.length - 1, Math.floor(lum * pal.white.length))];
-      } else if (mat === 5) {
-        // Holographic orbital telemetry ring
-        const rlum = clamp(0.32 + (pz + 1.5) * 0.24, 0.18, 0.95);
-        chIdx = rlum > 0.62 ? 5 : 2; // '*' or ':'
-        color = rlum > 0.65 ? pal.ring : pal.circuit[1];
-      } else {
-        // Black liquid-metal skin (deep graphite-green shadows -> crisp rim)
-        chIdx = Math.round(lerp(1, 6, lum));
-        color = pal.skin[Math.min(pal.skin.length - 1, Math.floor(lum * pal.skin.length))];
-      }
-
-      zBuf[idx] = pz;
-      chBuf[idx] = RAMP.charCodeAt(clamp(chIdx, 1, RAMP_LEN));
-      colBuf[idx] = color;
-    }
-
-    // Active state particles for EXECUTING / THINKING
-    if (mode === 'EXECUTING' || mode === 'THINKING') {
-      const count = mode === 'EXECUTING' ? particles.length : 7;
-      for (let i = 0; i < count; i++) {
-        const p = particles[i];
-        const a = p.a + t * p.sp;
-        const px = Math.cos(a) * p.r;
-        const pz = Math.sin(a) * p.r;
-        const py = p.y + Math.sin(t * 3 + i) * 0.12;
-        const invZ = 1 / (camDist - pz);
-        const sx = Math.round(halfC + px * fovX * invZ);
-        const sy = Math.round(halfR + py * fovY * invZ);
-        if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
-        const idx = sy * cols + sx;
-        if (pz > zBuf[idx]) {
-          zBuf[idx] = pz;
-          chBuf[idx] = p.ch.charCodeAt(0);
-          colBuf[idx] = pz > 0 ? pal.bright : pal.circuit[2];
-        }
-      }
-    }
-
-    // Flush ASCII buffer to Canvas 2D (single clear + batched fillStyle)
-    ctx.clearRect(0, 0, cssW, cssH);
-
-    // Subtle HUD crosshair corners (minimal industrial framing)
-    ctx.strokeStyle = pal.circuit[1];
-    ctx.lineWidth = 1;
-    const b = 10;
-    ctx.beginPath();
-    ctx.moveTo(4, 4 + b); ctx.lineTo(4, 4); ctx.lineTo(4 + b, 4);
-    ctx.moveTo(cssW - 4 - b, 4); ctx.lineTo(cssW - 4, 4); ctx.lineTo(cssW - 4, 4 + b);
-    ctx.moveTo(4, cssH - 4 - b); ctx.lineTo(4, cssH - 4); ctx.lineTo(4 + b, cssH - 4);
-    ctx.moveTo(cssW - 4 - b, cssH - 4); ctx.lineTo(cssW - 4, cssH - 4); ctx.lineTo(cssW - 4, cssH - 4 - b);
-    ctx.stroke();
-
-    ctx.font = fontStr;
-    ctx.textBaseline = 'top';
-    let lastColor = '';
-    for (let r = 0; r < rows; r++) {
-      const py = r * cellH;
-      const rowOff = r * cols;
-      for (let c = 0; c < cols; c++) {
-        const code = chBuf[rowOff + c];
-        if (!code) continue;
-        const col = colBuf[rowOff + c];
-        if (col !== lastColor) {
-          ctx.fillStyle = col;
-          lastColor = col;
-        }
-        ctx.fillText(String.fromCharCode(code), c * cellW, py);
-      }
+    const rail = document.getElementById('hud-energy-rail');
+    if (rail) {
+      const busy = st.mode === 'THINKING' || st.mode === 'EXECUTING';
+      rail.classList.toggle('active', busy);
+      rail.classList.toggle('error', st.mode === 'ERROR');
     }
   }
 
-  function loop(ts) {
-    st.raf = requestAnimationFrame(loop);
-    if (document.hidden || !st.visible || !ctx) {
-      st.lastTs = ts;
-      return;
-    }
-    // Adaptive FPS cap: 30fps in READY to save Android CPU/battery, 48fps when active/dragging
-    const mode = effectiveMode();
-    const minInterval = (mode === 'READY' && !st.dragging && st.scanPulse <= 0) ? 33 : 20;
-    if (ts - st.lastDrawTs < minInterval) return;
-    st.lastDrawTs = ts;
-
-    const dt = st.lastTs ? Math.min(0.06, (ts - st.lastTs) * 0.001) : 0.033;
-    st.lastTs = ts;
-    st.time += dt;
-
-    if (st.blink > 0) {
-      st.blink += dt * 5.8;
-      if (st.blink >= 1) st.blink = 0;
-    } else if (st.time >= st.nextBlink) {
-      st.blink = 0.01;
-      st.nextBlink = st.time + 2.8 + Math.random() * 3.6;
-    }
-    if (st.scanPulse > 0) st.scanPulse = Math.max(0, st.scanPulse - dt * 2.1);
-
-    renderFrame();
-  }
-
-  /* ============================================================================
-     4. 3D ASCII HOLOGRAPHIC UPGRADE TRANSITION (morphTo(tab))
-     ============================================================================ */
-  let morphRaf = 0;
-  const morphCache = {};
-
-  function morphTo(tab) {
-    if (REDUCED_MOTION()) return;
-    const mc = document.getElementById('ultrat-morph');
-    if (!mc) return;
-    cancelAnimationFrame(morphRaf);
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    mc.width = Math.round(W * dpr);
-    mc.height = Math.round(H * dpr);
-    mc.style.width = W + 'px';
-    mc.style.height = H + 'px';
-    mc.hidden = false;
-
-    const mctx = mc.getContext('2d');
-    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const pal = activePalette();
-    playTone('morph');
-
-    if (!morphCache[tab]) morphCache[tab] = buildMorphShape(tab);
-    const pts = morphCache[tab];
-
-    const LABELS = {
-      chat: 'ULTRA-T // OPENCODE CHAT',
-      market: 'ULTRA-T // MODULE VAULT',
-      tunnel: 'ULTRA-T // ORBITAL RELAY',
-      agents: 'ULTRA-T // NEURAL CORE',
-      more: 'ULTRA-T // SYSTEM MATRIX',
-      home: 'ULTRA-T // CORE HUD',
-    };
-    const label = LABELS[tab] || 'ULTRA-T // SYNC';
-    const startTs = performance.now();
-    const DUR = 540;
-    const cx = W * 0.5;
-    const cy = H * 0.46;
-    const scale = Math.min(W, H) * 0.34;
-    const glyphs = '.:=+*#%@';
-
-    function step(now) {
-      const p = clamp((now - startTs) / DUR, 0, 1);
-      mctx.clearRect(0, 0, W, H);
-
-      const veil = p < 0.2 ? p / 0.2 : (p > 0.72 ? (1 - p) / 0.28 : 1);
-      mctx.fillStyle = `rgba(0, 0, 0, ${(0.86 * veil).toFixed(3)})`;
-      mctx.fillRect(0, 0, W, H);
-
-      // Rotate 3D ASCII target sculpture as it locks in
-      const ang = p * Math.PI * 1.15;
-      const cosA = Math.cos(ang), sinA = Math.sin(ang);
-      const explode = p < 0.32 ? (1 - p / 0.32) * 0.55 : 0;
-
-      mctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, monospace';
-      mctx.textAlign = 'center';
-      mctx.textBaseline = 'middle';
-      mctx.globalAlpha = veil;
-
-      for (let i = 0; i < pts.length; i += 4) {
-        const x0 = pts[i] * (1 + explode);
-        const y0 = pts[i + 1] * (1 + explode);
-        const z0 = pts[i + 2];
-        const accent = pts[i + 3] > 0.5;
-
-        const rx = x0 * cosA - z0 * sinA;
-        const rz = x0 * sinA + z0 * cosA;
-        const inv = 1 / (2.8 - rz);
-        const sx = cx + rx * scale * inv * 2.1;
-        const sy = cy + y0 * scale * inv * 2.1;
-        const gi = clamp(Math.floor(((rz + 1.2) / 2.4) * (glyphs.length - 1)), 0, glyphs.length - 1);
-
-        mctx.fillStyle = accent ? pal.accent : pal.circuit[2];
-        mctx.fillText(glyphs[gi], sx, sy);
-      }
-
-      // Crisp HUD label
-      mctx.fillStyle = pal.bright;
-      mctx.font = '700 11px "JetBrains Mono", ui-monospace, Menlo, monospace';
-      mctx.fillText(label, cx, cy + scale * 0.85);
-      mctx.globalAlpha = 1;
-
-      if (p < 1) {
-        morphRaf = requestAnimationFrame(step);
-      } else {
-        mc.hidden = true;
-        mctx.clearRect(0, 0, W, H);
-      }
-    }
-    morphRaf = requestAnimationFrame(step);
-  }
-
-  /* ============================================================================
-     5. PUBLIC API (Backwards compatible + Explicit Real State Controls)
-     ============================================================================ */
   function setState(modeName, opts = {}) {
     const up = String(modeName || 'READY').toUpperCase();
     const valid = ['READY', 'THINKING', 'EXECUTING', 'SUCCESS', 'ERROR'].includes(up) ? up : 'READY';
+    clearTimeout(st.modeTimer);
     st.mode = valid;
+    applyVisualVars();
+
     if (valid === 'SUCCESS') {
-      st.modeUntil = st.time + (opts.duration || 1.45);
       if (opts.sound !== false) playTone('upgrade');
+      st.modeTimer = setTimeout(() => { st.mode = 'READY'; applyVisualVars(); }, opts.duration || 1600);
     } else if (valid === 'ERROR') {
-      st.modeUntil = st.time + (opts.duration || 2.8);
       if (opts.sound !== false) playTone('error');
-    } else {
-      st.modeUntil = 0;
+      st.modeTimer = setTimeout(() => { st.mode = 'READY'; applyVisualVars(); }, opts.duration || 2800);
     }
-    syncDomState();
-    if (REDUCED_MOTION()) renderFrame();
   }
 
   function react(mood = 'happy') {
     const map = {
-      idle: 'READY',
-      ready: 'READY',
-      thinking: 'THINKING',
-      executing: 'EXECUTING',
-      happy: 'SUCCESS',
-      wink: 'SUCCESS',
-      success: 'SUCCESS',
-      alert: 'ERROR',
-      error: 'ERROR',
+      idle: 'READY', ready: 'READY',
+      thinking: 'THINKING', executing: 'EXECUTING',
+      happy: 'SUCCESS', wink: 'SUCCESS', success: 'SUCCESS',
+      alert: 'ERROR', error: 'ERROR',
     };
     setState(map[String(mood).toLowerCase()] || 'READY', { sound: false });
   }
@@ -860,15 +294,13 @@
     if (!PALETTES[color]) return;
     st.color = color;
     try { localStorage.setItem('openzaz.ultrat.color', color); } catch {}
-    syncDomState();
+    applyVisualVars();
     playTone('chirp');
-    if (REDUCED_MOTION()) renderFrame();
   }
 
   function setEvil(on) {
     st.evil = Boolean(on);
-    syncDomState();
-    if (REDUCED_MOTION()) renderFrame();
+    applyVisualVars();
   }
 
   function setBusy(on, executing = false) {
@@ -876,27 +308,221 @@
     else setState(executing ? 'EXECUTING' : 'THINKING');
   }
 
+  function scheduleBlink() {
+    clearTimeout(st.blinkTimer);
+    if (REDUCED_MOTION()) return;
+    const delay = 2800 + Math.random() * 3400;
+    st.blinkTimer = setTimeout(() => {
+      if (!document.hidden) {
+        const stage = document.getElementById('pet');
+        if (stage) {
+          stage.classList.add('is-blinking');
+          setTimeout(() => stage.classList.remove('is-blinking'), 170);
+        }
+      }
+      scheduleBlink();
+    }, delay);
+  }
+
+  /* ============================================================================
+     BIOMECHANICAL CIRCUIT-INTEGRATION TAB TRANSITION (morphTo(tab))
+     ============================================================================ */
+  let morphRaf = 0;
+
+  function neonStroke(ctx, pal, width, alpha, trace) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    trace(ctx);
+    ctx.strokeStyle = pal.glow;
+    ctx.globalAlpha = 0.7 * alpha;
+    ctx.lineWidth = width * 2.8;
+    ctx.stroke();
+    ctx.strokeStyle = pal.main;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTechSilhouette(ctx, tab, cx, cy, up, pal) {
+    const sc = lerp(0.86, 1.06, up);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sc, sc);
+
+    if (tab === 'chat') {
+      ctx.fillStyle = '#050b07';
+      ctx.beginPath(); ctx.roundRect(-42, -56, 84, 112, 12); ctx.fill();
+      neonStroke(ctx, pal, 2.2, 1, c => {
+        c.roundRect(-42, -56, 84, 112, 12);
+        c.moveTo(-42, -26); c.lineTo(-42 - 18 * up, -16); c.lineTo(-42 - 14 * up, 22); c.lineTo(-42, 30);
+        c.moveTo(42, -26); c.lineTo(42 + 18 * up, -16); c.lineTo(42 + 14 * up, 22); c.lineTo(42, 30);
+        c.moveTo(-24, 24); c.lineTo(24, 24);
+        c.moveTo(-24, 36); c.lineTo(10, 36);
+      });
+      neonStroke(ctx, pal, 3.6, up, c => { c.ellipse(0, -14, 16, 11, 0, 0, Math.PI * 2); });
+    } else if (tab === 'market') {
+      const s = 44;
+      const lift = 16 * up;
+      ctx.fillStyle = '#050b07';
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.15); ctx.lineTo(s, -s * 0.52); ctx.lineTo(s, s * 0.45);
+      ctx.lineTo(0, s * 0.85); ctx.lineTo(-s, s * 0.45); ctx.lineTo(-s, -s * 0.52);
+      ctx.closePath(); ctx.fill();
+      neonStroke(ctx, pal, 2.2, 1, c => {
+        c.moveTo(-s, -s * 0.52); c.lineTo(0, -s * 0.15); c.lineTo(s, -s * 0.52);
+        c.lineTo(s, s * 0.45); c.lineTo(0, s * 0.85); c.lineTo(-s, s * 0.45); c.closePath();
+        c.moveTo(0, -s * 0.15); c.lineTo(0, s * 0.85);
+        c.moveTo(0, -s * 0.92 - lift); c.lineTo(s, -s * 0.52 - lift);
+        c.lineTo(0, -s * 0.12 - lift); c.lineTo(-s, -s * 0.52 - lift); c.closePath();
+      });
+      neonStroke(ctx, pal, 3.4, up, c => { c.ellipse(0, -s * 0.32 - lift * 0.2, 14, 9.5, 0, 0, Math.PI * 2); });
+    } else if (tab === 'tunnel') {
+      neonStroke(ctx, pal, 2.3, 1, c => {
+        c.moveTo(0, -54); c.lineTo(30, 46); c.lineTo(-30, 46); c.closePath();
+        c.moveTo(-14, 0); c.lineTo(14, 0);
+        c.moveTo(-22, 24); c.lineTo(22, 24);
+      });
+      for (let i = 1; i <= 2; i++) {
+        neonStroke(ctx, pal, 1.8, (1 - i * 0.25) * up, c => { c.arc(0, -54, 14 + i * 20 * up, 0, Math.PI * 2); });
+      }
+      neonStroke(ctx, pal, 3.2, up, c => { c.ellipse(0, 12, 11, 8, 0, 0, Math.PI * 2); });
+    } else if (tab === 'agents') {
+      ctx.fillStyle = '#050b07';
+      ctx.beginPath(); ctx.roundRect(-34, -34, 68, 68, 10); ctx.fill();
+      const pin = 18 * up;
+      neonStroke(ctx, pal, 2.1, 1, c => {
+        c.roundRect(-34, -34, 68, 68, 10);
+        for (const off of [-16, 0, 16]) {
+          c.moveTo(off, -34); c.lineTo(off, -34 - pin);
+          c.moveTo(off, 34); c.lineTo(off, 34 + pin);
+          c.moveTo(-34, off); c.lineTo(-34 - pin, off);
+          c.moveTo(34, off); c.lineTo(34 + pin, off);
+        }
+      });
+      neonStroke(ctx, pal, 3.4, up, c => { c.ellipse(0, 0, 15, 11, 0, 0, Math.PI * 2); });
+    } else {
+      neonStroke(ctx, pal, 2.2, 1, c => {
+        c.arc(0, 0, 42, 0, Math.PI * 2);
+        c.moveTo(-54, 0); c.lineTo(-42, 0);
+        c.moveTo(42, 0); c.lineTo(54, 0);
+        c.moveTo(0, -54); c.lineTo(0, -42);
+        c.moveTo(0, 42); c.lineTo(0, 54);
+      });
+      neonStroke(ctx, pal, 3.6, up, c => { c.ellipse(0, 0, 16, 11, 0, 0, Math.PI * 2); });
+    }
+    ctx.restore();
+  }
+
+  function morphTo(tab) {
+    if (REDUCED_MOTION()) return;
+    const mc = document.getElementById('ultrat-morph');
+    if (!mc) return;
+    cancelAnimationFrame(morphRaf);
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    mc.width = Math.round(W * dpr);
+    mc.height = Math.round(H * dpr);
+    mc.style.width = W + 'px';
+    mc.style.height = H + 'px';
+    mc.hidden = false;
+
+    const ctx = mc.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pal = activePalette();
+    playTone('morph');
+
+    const LABELS = {
+      chat: 'ULTRA-T // INTEGRAÇÃO CHAT',
+      market: 'ULTRA-T // MÓDULO MARKET',
+      tunnel: 'ULTRA-T // ROTA & TÚNEL',
+      agents: 'ULTRA-T // NÚCLEO AGENTS',
+      more: 'ULTRA-T // MATRIZ SISTEMA',
+      home: 'ULTRA-T // NÚCLEO HOME',
+    };
+    const label = LABELS[tab] || 'ULTRA-T // SYNC';
+    const startTs = performance.now();
+    const DUR = 460;
+    const cx = W * 0.5;
+    const cy = H * 0.46;
+
+    const conduits = [[-1, -0.7], [1, -0.7], [-1, 0.7], [1, 0.7], [0, -1], [0, 1]];
+
+    function step(now) {
+      const p = clamp((now - startTs) / DUR, 0, 1);
+      ctx.clearRect(0, 0, W, H);
+
+      const veil = p < 0.22 ? p / 0.22 : (p > 0.72 ? (1 - p) / 0.28 : 1);
+      ctx.fillStyle = `rgba(0, 0, 0, ${(0.82 * veil).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+
+      const up = easeOutCubic(clamp((p - 0.14) / 0.58, 0, 1));
+
+      if (p < 0.74) {
+        const ca = veil * (1 - clamp((p - 0.45) / 0.29, 0, 1));
+        for (const [dx, dy] of conduits) {
+          const sx = cx + dx * W * 0.45;
+          const sy = cy + dy * H * 0.36;
+          const ex = lerp(sx, cx, easeOutCubic(clamp(p * 2.2, 0, 1)));
+          const ey = lerp(sy, cy, easeOutCubic(clamp(p * 2.2, 0, 1)));
+          neonStroke(ctx, pal, 2.0, ca, c => {
+            c.moveTo(sx, sy);
+            c.lineTo(cx + dx * 48, sy);
+            c.lineTo(ex, ey);
+          });
+        }
+      }
+
+      ctx.save();
+      ctx.globalAlpha = veil;
+      drawTechSilhouette(ctx, tab, cx, cy, up, pal);
+
+      if (p > 0.34) {
+        const sp = (p - 0.34) / 0.66;
+        neonStroke(ctx, pal, 2.2 * (1 - sp) + 0.6, (1 - sp) * 0.85, c => {
+          c.arc(cx, cy, lerp(36, Math.min(W, H) * 0.42, easeOutCubic(sp)), 0, Math.PI * 2);
+        });
+      }
+
+      ctx.font = '700 10.5px "JetBrains Mono", ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pal.bright;
+      ctx.fillText(label, cx, cy + 92);
+      ctx.restore();
+
+      if (p < 1) {
+        morphRaf = requestAnimationFrame(step);
+      } else {
+        mc.hidden = true;
+        ctx.clearRect(0, 0, W, H);
+      }
+    }
+    morphRaf = requestAnimationFrame(step);
+  }
+
   window.ultrat = { setState, react, say, setColor, setEvil, setBusy, morphTo, playTone };
 
-  function bindStage() {
+  function init() {
     const pet = document.getElementById('pet');
     if (pet) {
-      pet.addEventListener('pointerdown', e => {
-        st.dragging = true;
-        st.dragLastX = e.clientX;
-      }, { passive: true });
-      window.addEventListener('pointermove', e => {
-        if (!st.dragging) return;
-        const dx = e.clientX - st.dragLastX;
-        st.dragLastX = e.clientX;
-        st.dragYaw = clamp(st.dragYaw + dx * 0.014, -1.6, 1.6);
-        if (REDUCED_MOTION()) renderFrame();
-      }, { passive: true });
-      window.addEventListener('pointerup', () => { st.dragging = false; }, { passive: true });
+      pet.innerHTML = ULTRA_T_SVG;
       pet.addEventListener('click', () => {
-        st.scanPulse = 1.0;
-        playTone('chirp');
-        if (REDUCED_MOTION()) renderFrame();
+        pet.classList.remove('is-beaming');
+        void pet.offsetWidth;
+        pet.classList.add('is-beaming');
+        setTimeout(() => pet.classList.remove('is-beaming'), 420);
+        playTone('upgrade');
+        const lines = [
+          'Circuitos integrados.',
+          'Upgrade sincronizado.',
+          'Sistema pronto.',
+          'Energia verde em 100%.',
+        ];
+        say(lines[Math.floor(Math.random() * lines.length)], { force: true });
       });
     }
 
@@ -909,27 +535,8 @@
       pick.addEventListener('change', () => setColor(pick.value));
     }
 
-    if (canvas && 'IntersectionObserver' in window) {
-      const io = new IntersectionObserver(entries => {
-        st.visible = Boolean(entries[0]?.isIntersecting);
-      }, { threshold: 0.05 });
-      io.observe(canvas);
-    }
-
-    window.addEventListener('resize', () => {
-      setupCanvas();
-      renderFrame();
-    }, { passive: true });
-  }
-
-  function init() {
-    setupCanvas();
-    bindStage();
-    syncDomState();
-    if (ctx) {
-      renderFrame();
-      if (!REDUCED_MOTION()) st.raf = requestAnimationFrame(loop);
-    }
+    applyVisualVars();
+    scheduleBlink();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

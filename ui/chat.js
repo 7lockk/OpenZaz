@@ -232,13 +232,14 @@
     if (!chatState.messages.length && !hasLive && !chatState.permissions.length) {
       feed.innerHTML = `
         <div class="chat-empty">
-          <pre class="chat-empty-ascii" aria-hidden="true">  .==---==.
- /  .===.  \\
-|  | (◎) |  |
- \\  '==='  /
-  '==---=='</pre>
+          <svg class="chat-empty-eye" viewBox="0 0 64 48" aria-hidden="true">
+            <ellipse cx="32" cy="24" rx="28" ry="20" fill="var(--ut-main, #00ff62)" fill-opacity="0.14"/>
+            <ellipse cx="32" cy="24" rx="20" ry="14.5" fill="#020603" stroke="var(--ut-main, #00ff62)" stroke-width="5"/>
+            <ellipse cx="32" cy="24" rx="20" ry="14.5" fill="none" stroke="var(--ut-bright, #c9ffe0)" stroke-width="1.5"/>
+            <ellipse cx="32" cy="24" rx="7" ry="4.5" fill="none" stroke="var(--ut-main, #00ff62)" stroke-width="1" stroke-opacity="0.55"/>
+          </svg>
           <h2>No que vamos mexer?</h2>
-          <p>${chatState.connected ? `OPENCODE v${esc(chatState.version)} · PRONTO` : 'SINCRONIZANDO OPENCODE…'}</p>
+          <p>${chatState.connected ? `OPENCODE v${esc(chatState.version)} · INTEGRADO` : 'SINCRONIZANDO OPENCODE…'}</p>
           <div class="chat-starters">
             <button type="button" class="chat-starter-pill" data-starter="Analise os arquivos desta pasta e resuma o projeto.">Analisar projeto</button>
             <button type="button" class="chat-starter-pill" data-starter="Me ajude a corrigir um erro no meu código.">Corrigir erro</button>

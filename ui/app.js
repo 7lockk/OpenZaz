@@ -291,7 +291,7 @@
       if (!data.ok) return;
       appState = data;
       renderState(data);
-      // Reflect real active background jobs on 3D ASCII Ultra-T
+      // Reflect real active background jobs on Ultra-T
       const busyJob = Boolean(data.infinite?.opencode_install_job?.running || data.proxies?.job?.running);
       if (busyJob && typeof ultrat !== 'undefined' && ultrat.setState) {
         ultrat.setState('EXECUTING');
@@ -1224,7 +1224,7 @@
     renderCollections();
     bind();
     await Promise.all([refreshState(), loadUsage(false), loadHomeSessions()]);
-    setTimeout(() => sayUt('ULTRA-T 3D ASCII pronto.', 'ready', 'chirp'), 450);
+    setTimeout(() => sayUt('Ultra-T integrado. Pronto, Zaz.', 'ready', 'chirp'), 450);
     setInterval(() => {
       if (!document.hidden) {
         refreshState();

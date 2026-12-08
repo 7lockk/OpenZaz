@@ -11,16 +11,17 @@
   <link rel="icon" type="image/svg+xml" href="assets/openzaz.svg">
   <link rel="apple-touch-icon" href="assets/openzaz-192.png">
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
-  <link rel="stylesheet" href="amoled.css?v=5">
-  <script src="ultrat.js?v=5" defer></script>
-  <script src="catalogs.js?v=5" defer></script>
-  <script src="ascii_scenes.js?v=5" defer></script>
-  <script src="chat.js?v=5" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <link rel="stylesheet" href="amoled.css?v=6">
+  <script src="ultrat.js?v=6" defer></script>
+  <script src="catalogs.js?v=6" defer></script>
+  <script src="ascii_scenes.js?v=6" defer></script>
+  <script src="chat.js?v=6" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <canvas id="bg-ascii-canvas" aria-hidden="true"></canvas>
   <canvas id="ultrat-morph" aria-hidden="true" hidden></canvas>
+  <div id="hud-energy-rail" class="hud-energy-rail" aria-hidden="true"></div>
 
   <div class="shell">
     <header class="topbar">
@@ -54,11 +55,11 @@
            ================================================================ -->
       <section class="page active" data-page="home">
 
-        <!-- ULTRA-T 3D ASCII PROTAGONIST HERO -->
+        <!-- ULTRA-T GALVANIC MECHAMORPH PROTAGONIST HERO -->
         <article class="panel hero-core companion" data-state="ready" data-mood="ready" data-color="green" data-evil="0">
           <div class="hero-hud-bar">
             <div class="hero-id">
-              <span class="circuit-tag">ULTRA-T // 3D ASCII</span>
+              <span class="circuit-tag">ULTRA-T</span>
               <span class="mono ver-tag" id="home-ver">v1.0.0</span>
             </div>
             <div class="ut-status">
@@ -68,9 +69,7 @@
           </div>
 
           <div class="ut-stage-wrap">
-            <button type="button" id="pet" class="ut-stage" aria-label="Ultra-T 3D ASCII">
-              <canvas id="ultrat-canvas"></canvas>
-            </button>
+            <button type="button" id="pet" class="ut-stage" aria-label="Ultra-T"></button>
             <div class="ut-bubble" id="ultrat-bubble" role="status" aria-live="polite" hidden></div>
           </div>
 
@@ -96,6 +95,8 @@
             </select>
           </div>
         </article>
+
+        <div class="ut-conduit-seam" aria-hidden="true"><i></i></div>
 
         <!-- PRIMARY OPENCODE CHAT LAUNCHER -->
         <button type="button" class="launch-bar" id="qt-opencode">
