@@ -431,7 +431,7 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser:
     srv, ctrl = create_server(host=host, port=port)
     url = f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}"
     print("╔══════════════════════════════════════════╗", flush=True)
-    print(f"║  {APP_NAME}  —  by {AUTHOR}  (v{VERSION})            ║", flush=True)
+    print(f"║  {APP_NAME}  (v{VERSION})                      ║", flush=True)
     print("╚══════════════════════════════════════════╝", flush=True)
     print(f"  {url}", flush=True)
 
@@ -452,4 +452,4 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, open_browser:
     finally:
         ctrl.shutdown()
         srv.server_close()
-        print(f"\n{APP_NAME} [by {AUTHOR}] encerrado.", flush=True)
+        print(f"\n{APP_NAME} encerrado.", flush=True)

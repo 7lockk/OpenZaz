@@ -107,7 +107,7 @@ case "${1:-install}" in
     echo "openzaz removido."
     ;;
   --check)
-    printf '%sOpenZaz [by Zaz]%s\n' "$BOLD" "$RESET"
+    printf '%sOpenZaz%s\n' "$BOLD" "$RESET"
     [ -x "$ROOT/start.sh" ] && ok "start.sh" || warn "start.sh sem permissão"
     [ -x "$TARGET" ] && ok "openzaz ($TARGET)" || warn "openzaz não instalado (rode: bash install.sh)"
     command -v python3 >/dev/null 2>&1 && ok "python3" || warn "python3 ausente"
@@ -116,7 +116,7 @@ case "${1:-install}" in
     command -v adb >/dev/null 2>&1 && ok "adb" || warn "adb (opcional)"
     ;;
   install|"")
-    printf '%sOpenZaz [by Zaz]%s\n\n' "$BOLD" "$RESET"
+    printf '%sOpenZaz%s\n\n' "$BOLD" "$RESET"
     printf '%s[1/4]%s Ambiente\n' "$BOLD" "$RESET"
     ensure_termux
     printf '%s[2/4]%s Dependências\n' "$BOLD" "$RESET"
