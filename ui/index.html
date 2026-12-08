@@ -11,11 +11,12 @@
   <link rel="icon" type="image/svg+xml" href="assets/openzaz.svg">
   <link rel="apple-touch-icon" href="assets/openzaz-192.png">
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
-  <link rel="stylesheet" href="amoled.css?v=3">
-  <script src="ultrat.js?v=3" defer></script>
-  <script src="catalogs.js?v=3" defer></script>
-  <script src="ascii_scenes.js?v=3" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <link rel="stylesheet" href="amoled.css?v=4">
+  <script src="ultrat.js?v=4" defer></script>
+  <script src="catalogs.js?v=4" defer></script>
+  <script src="ascii_scenes.js?v=4" defer></script>
+  <script src="chat.js?v=4" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <canvas id="bg-ascii-canvas" aria-hidden="true"></canvas>
@@ -60,7 +61,7 @@
 
           <div class="ut-col">
             <button type="button" id="pet" class="ut-stage" aria-label="Ultra-T">
-              <canvas id="ultrat-canvas" width="260" height="300"></canvas>
+              <canvas id="ultrat-canvas" width="240" height="290"></canvas>
             </button>
             <div class="ut-status">
               <span class="ut-dot"></span>
@@ -102,8 +103,8 @@
                 <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>
               </span>
               <div>
-                <strong id="qt-oc-title">Abrir OpenCode</strong>
-                <small id="qt-oc-sub">Conecta automático no navegador</small>
+                <strong id="qt-oc-title">Abrir Chat OpenCode</strong>
+                <small id="qt-oc-sub">Interface própria OpenZaz · com envio de imagem</small>
               </div>
             </div>
             <span class="state-chip" id="qt-oc-badge">OFF</span>
@@ -228,6 +229,50 @@
       </section>
 
       <!-- ================================================================
+           TAB 2: CHAT NATIVO OPENZAZ (POWERED BY OPENCODE)
+           ================================================================ -->
+      <section class="page" data-page="chat">
+        <div class="chat-head">
+          <div class="chat-head-top">
+            <button type="button" class="chat-sess-btn" id="btn-chat-sessions">
+              <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h12M4 18h8"/></svg>
+              <span id="chat-sess-title">Nova conversa</span>
+            </button>
+            <span class="tag warn" id="chat-conn-tag">SYNC</span>
+            <button type="button" class="chip neon" id="btn-chat-new" title="Nova conversa">+ Nova</button>
+          </div>
+          <div class="chat-head-pickers">
+            <select id="chat-model-sel" class="chat-select" aria-label="Modelo OpenCode">
+              <option value="">Carregando modelos…</option>
+            </select>
+            <select id="chat-agent-sel" class="chat-select agent-sel" aria-label="Agent OpenCode">
+              <option value="build">Build</option>
+              <option value="plan">Plan</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chat-feed" id="chat-feed" aria-live="polite"></div>
+
+        <div class="chat-composer">
+          <div class="chat-attach-strip" id="chat-attach-strip" hidden></div>
+          <input type="file" id="chat-img-input" accept="image/*" multiple hidden>
+          <div class="chat-input-row">
+            <button type="button" class="chat-img-btn" id="btn-chat-img" aria-label="Enviar imagem" title="Enviar imagem">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-6 6-2-2-5 5"/></svg>
+            </button>
+            <textarea id="chat-input" class="chat-ta" rows="1" placeholder="Pergunte ou mande uma imagem…"></textarea>
+            <button type="button" class="chat-send-btn" id="btn-chat-send" aria-label="Enviar">
+              <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </button>
+            <button type="button" class="chat-send-btn stop" id="btn-chat-stop" aria-label="Parar" hidden>
+              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
            TAB 2: TÚNEL & OPENCODE
            ================================================================ -->
       <section class="page" data-page="tunnel">
@@ -297,8 +342,8 @@
             <option value="standard">Perfil: OpenCode Padrão (~/.config)</option>
           </select>
           <div class="grid2" style="margin-top:10px">
-            <button type="button" class="btn neon" id="btn-oc-start">Abrir Web</button>
-            <button type="button" class="btn bad" id="btn-oc-stop">Parar Web</button>
+            <button type="button" class="btn neon" id="btn-oc-start">Abrir Chat</button>
+            <button type="button" class="btn bad" id="btn-oc-stop">Parar Serviço</button>
             <button type="button" class="btn" id="btn-oc-copy-inf">Copiar CLI</button>
             <button type="button" class="btn" id="btn-oc-models">Ver Modelos</button>
           </div>
@@ -451,6 +496,9 @@
           </article>
 
           <div class="hub-grid">
+            <button type="button" class="hub-card span2" data-jump="agents">
+              <span class="hub-tag">64</span><strong>Agents</strong><small>Presets AGENTS.md</small>
+            </button>
             <button type="button" class="hub-card" data-open-sub="scanner" data-evil-item="1">
               <span class="hub-tag">OFFLINE</span><strong>Scanner</strong><small>Verificar arquivos</small>
             </button>
@@ -649,6 +697,10 @@
         <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
         <span>Home</span>
       </button>
+      <button type="button" data-nav="chat">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1Z"/></svg>
+        <span>Chat</span>
+      </button>
       <button type="button" data-nav="tunnel">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg>
         <span>Túnel</span>
@@ -656,10 +708,6 @@
       <button type="button" data-nav="market">
         <svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 8 9-3m-9 3-9-3m9 3v10"/></svg>
         <span>Market</span>
-      </button>
-      <button type="button" data-nav="agents">
-        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="3"/></svg>
-        <span>Agents</span>
       </button>
       <button type="button" data-nav="more">
         <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -729,6 +777,25 @@
     <div class="sheet-actions">
       <button type="button" class="btn neon full" id="dlg-dp-copy">Copiar Dump</button>
     </div>
+  </dialog>
+
+  <dialog class="sheet" id="dlg-sessions">
+    <div class="sheet-head">
+      <h2>Conversas</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-sessions">✕</button>
+    </div>
+    <div id="chat-sessions-list" style="max-height:56vh;overflow-y:auto"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn neon full" id="btn-dlg-new-sess">+ Nova Conversa</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="dlg-img-preview">
+    <div class="sheet-head">
+      <h2>Imagem</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-img-preview">✕</button>
+    </div>
+    <img id="dlg-img-full" class="zoom-img" src="" alt="Preview">
   </dialog>
 
   <dialog class="sheet" id="dlg-evil">

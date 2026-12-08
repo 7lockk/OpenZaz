@@ -21,6 +21,7 @@ from .ascii_themes import ASCII_THEMES
 from .gateway import ComplexGateway
 from .infinite_bridge import InfiniteBridge
 from .marketplace import Marketplace
+from .opencode_client import OpenCodeClient
 from .proxy_pool import ProxyPool
 from .paths import (
     APP_LOG,
@@ -47,6 +48,7 @@ class AppController:
         ensure_app_dirs()
         self.proxies = ProxyPool()
         self.bridge = InfiniteBridge(proxy_pool=self.proxies)
+        self.chat = OpenCodeClient(bridge=self.bridge)
         self.market = Marketplace()
         self.gateway = ComplexGateway(self.bridge)
         self.started_at = time.time()
@@ -57,6 +59,7 @@ class AppController:
             "app": {"name": APP_NAME, "author": AUTHOR, "version": VERSION, "uptime_s": int(time.time() - self.started_at)},
             "settings": load_settings(),
             "infinite": self.bridge.snapshot(),
+            "chat": self.chat.status_quick(),
             "proxies": self.proxies.status(),
             "gateway": self.gateway.status(),
             "agents": agents_mod.status(),
@@ -108,8 +111,8 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
         def _send_json(self, obj: Any, code: int = 200) -> None:
             self._send_bytes(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-        def _read_json(self) -> dict[str, Any]:
-            n = min(int(self.headers.get("Content-Length") or "0"), 2 * 1024 * 1024)
+        def _read_json(self, max_bytes: int = 2 * 1024 * 1024) -> dict[str, Any]:
+            n = min(int(self.headers.get("Content-Length") or "0"), max_bytes)
             if n <= 0:
                 return {}
             try:
@@ -117,6 +120,40 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                 return data if isinstance(data, dict) else {}
             except ValueError:
                 return {}
+
+        def _stream_chat_events(self) -> None:
+            pair = ctrl.chat.open_sse()
+            if pair is None:
+                self._send_json({"ok": False, "error": "OpenCode offline."}, code=503)
+                return
+            hc, upstream = pair
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-store")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            try:
+                self.wfile.write(b": connected\n\n")
+                self.wfile.flush()
+                while True:
+                    line = upstream.readline()
+                    if not line:
+                        break
+                    self.wfile.write(line)
+                    if line in (b"\n", b"\r\n"):
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                try:
+                    upstream.close()
+                except Exception:
+                    pass
+                try:
+                    hc.close()
+                except Exception:
+                    pass
 
         def _serve_static(self, rel_path: str) -> None:
             clean = urllib.parse.unquote(rel_path).lstrip("/") or "index.html"
@@ -183,6 +220,18 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json({"ok": True, "gateway": ctrl.gateway.status()})
                 elif path == "/api/proxies":
                     self._send_json(ctrl.proxies.status())
+                elif path == "/api/chat/bootstrap":
+                    self._send_json(ctrl.chat.bootstrap(profile=q1("profile") or None))
+                elif path == "/api/chat/sessions":
+                    self._send_json(ctrl.chat.list_sessions())
+                elif path == "/api/chat/messages":
+                    self._send_json(ctrl.chat.get_messages(q1("session_id", "")))
+                elif path == "/api/chat/events":
+                    self._stream_chat_events()
+                elif path.startswith("/api/chat/media/"):
+                    h = urllib.parse.unquote(path[len("/api/chat/media/"):])
+                    code, data, ctype = ctrl.chat.fetch_media(h)
+                    self._send_bytes(code, data, ctype, cache="public, max-age=3600")
                 else:
                     self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
             except Exception as exc:
@@ -190,7 +239,8 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
 
         def do_POST(self) -> None:
             path = urllib.parse.urlparse(self.path).path
-            body = self._read_json()
+            limit = 22 * 1024 * 1024 if path == "/api/chat/send" else 2 * 1024 * 1024
+            body = self._read_json(max_bytes=limit)
             try:
                 if path == "/api/settings":
                     self._send_json({"ok": True, "settings": save_settings(body)})
@@ -272,6 +322,44 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(ctrl.proxies.rotate(mark_fail=bool(body.get("mark_fail", False))))
                 elif path == "/api/proxies/clear":
                     self._send_json(ctrl.proxies.clear())
+                elif path == "/api/chat/connect":
+                    self._send_json(ctrl.chat.bootstrap(profile=body.get("profile")))
+                elif path == "/api/chat/sessions/new":
+                    self._send_json(
+                        ctrl.chat.create_session(
+                            title=body.get("title"),
+                            model=body.get("model"),
+                            agent=body.get("agent"),
+                            directory=body.get("directory"),
+                        )
+                    )
+                elif path == "/api/chat/sessions/delete":
+                    self._send_json(ctrl.chat.delete_session(str(body.get("session_id") or "")))
+                elif path == "/api/chat/model":
+                    self._send_json(ctrl.chat.set_model(str(body.get("session_id") or ""), body.get("model") or {}))
+                elif path == "/api/chat/agent":
+                    self._send_json(ctrl.chat.set_agent(str(body.get("session_id") or ""), str(body.get("agent") or "")))
+                elif path == "/api/chat/send":
+                    self._send_json(
+                        ctrl.chat.send_prompt(
+                            session_id=str(body.get("session_id") or ""),
+                            text=str(body.get("text") or ""),
+                            images=body.get("images") or [],
+                            model=body.get("model"),
+                            agent=body.get("agent"),
+                        )
+                    )
+                elif path == "/api/chat/abort":
+                    self._send_json(ctrl.chat.interrupt(str(body.get("session_id") or "")))
+                elif path == "/api/chat/permission":
+                    self._send_json(
+                        ctrl.chat.reply_permission(
+                            session_id=str(body.get("session_id") or ""),
+                            request_id=str(body.get("request_id") or ""),
+                            decision=str(body.get("decision") or "once"),
+                            message=body.get("message"),
+                        )
+                    )
                 else:
                     self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
             except Exception as exc:

@@ -49,6 +49,9 @@
     }
   }
 
+  window.openzazToast = toast;
+  window.openzazCopy = copyText;
+
   function openExternal(url) {
     if (!url) return;
     apiPost('/api/open-url', { url }).catch(() => {});
@@ -190,13 +193,14 @@
         if (b.dataset.nav === tab) b.setAttribute('aria-current', 'page');
         else b.removeAttribute('aria-current');
       });
+      if (tab === 'chat') window.openzazChat?.open();
       if (tab === 'tunnel') loadLanes();
       if (tab === 'market' && !$('mk-list').children.length) loadMarket(true);
       if (tab === 'agents' && !agentsCache.length) loadAgents();
       if (tab === 'more') closeSubView();
       window.scrollTo({ top: 0, behavior: 'instant' });
     };
-    if (animate && changed) setTimeout(apply, 180);
+    if (animate && changed) setTimeout(apply, 220);
     else apply();
   }
 
@@ -295,15 +299,16 @@
 
     const qtOc = $('qt-opencode');
     const instJob = inf.opencode_install_job || {};
-    qtOc.classList.toggle('is-on', Boolean(inf.opencode_web_running));
+    const chatLive = Boolean(data.chat?.connected || inf.opencode_web_running);
+    qtOc.classList.toggle('is-on', chatLive);
     if (!inf.opencode_installed) {
       $('qt-oc-title').textContent = instJob.running ? 'Instalando OpenCode…' : 'Instalar OpenCode';
       $('qt-oc-badge').textContent = instJob.running ? '…' : 'SETUP';
       $('qt-oc-sub').textContent = instJob.message || 'Toque para baixar e configurar automático';
     } else {
-      $('qt-oc-title').textContent = 'Abrir OpenCode';
-      $('qt-oc-badge').textContent = inf.opencode_web_running ? 'ON' : 'ABRIR';
-      $('qt-oc-sub').textContent = inf.opencode_web_running ? 'Toque para abrir pareado no navegador' : 'Pareia e abre direto no navegador';
+      $('qt-oc-title').textContent = 'Abrir Chat OpenCode';
+      $('qt-oc-badge').textContent = chatLive ? 'ON' : 'ABRIR';
+      $('qt-oc-sub').textContent = chatLive ? 'Pareado · interface OpenZaz com imagem' : 'Conecta automático no chat do OpenZaz';
     }
 
     const qtTun = $('qt-tunnel');
@@ -990,17 +995,8 @@
         refreshState();
         return;
       }
-      toast('Conectando OpenCode (pareamento automático)…');
-      const r = await apiPost('/api/opencode/start');
-      if (r.needs_install) {
-        toast('OpenCode não instalado — iniciando instalação…');
-        await apiPost('/api/opencode/install');
-        refreshState();
-        return;
-      }
-      toast(r.ok ? r.message : r.error, !r.ok);
-      await refreshState();
-      if (r.ok && r.url) openExternal(r.url);
+      switchTab('chat', true);
+      window.openzazChat?.open();
     };
     $('qt-tunnel').onclick = async () => {
       const on = Boolean(appState?.infinite?.tunnel_running);
