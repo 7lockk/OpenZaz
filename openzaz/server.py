@@ -17,6 +17,7 @@ from . import backups as backups_mod
 from . import prompts as prompts_mod
 from . import scanner as scanner_mod
 from . import usage as usage_mod
+from .adb_bridge import AdbBridge
 from .ascii_themes import ASCII_THEMES
 from .gateway import ComplexGateway
 from .infinite_bridge import InfiniteBridge
@@ -49,6 +50,7 @@ class AppController:
         self.proxies = ProxyPool()
         self.bridge = InfiniteBridge(proxy_pool=self.proxies)
         self.chat = OpenCodeClient(bridge=self.bridge)
+        self.adb = AdbBridge()
         self.market = Marketplace()
         self.gateway = ComplexGateway(self.bridge)
         self.started_at = time.time()
@@ -60,6 +62,7 @@ class AppController:
             "settings": load_settings(),
             "infinite": self.bridge.snapshot(),
             "chat": self.chat.status_quick(),
+            "adb": self.adb.status(),
             "proxies": self.proxies.status(),
             "gateway": self.gateway.status(),
             "agents": agents_mod.status(),
@@ -220,6 +223,8 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json({"ok": True, "gateway": ctrl.gateway.status()})
                 elif path == "/api/proxies":
                     self._send_json(ctrl.proxies.status())
+                elif path == "/api/adb/status":
+                    self._send_json(ctrl.adb.status())
                 elif path == "/api/chat/bootstrap":
                     self._send_json(ctrl.chat.bootstrap(profile=q1("profile") or None))
                 elif path == "/api/chat/sessions":
@@ -360,6 +365,18 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                             message=body.get("message"),
                         )
                     )
+                elif path == "/api/adb/toggle":
+                    self._send_json(ctrl.adb.set_enabled(bool(body.get("enabled"))))
+                elif path == "/api/adb/install":
+                    self._send_json(ctrl.adb.install_adb())
+                elif path == "/api/adb/pair":
+                    self._send_json(ctrl.adb.pair(str(body.get("addr") or ""), str(body.get("code") or "")))
+                elif path == "/api/adb/connect":
+                    self._send_json(ctrl.adb.connect(str(body.get("addr") or "")))
+                elif path == "/api/adb/disconnect":
+                    self._send_json(ctrl.adb.disconnect(body.get("serial")))
+                elif path == "/api/adb/action":
+                    self._send_json(ctrl.adb.quick_action(str(body.get("action") or "")))
                 else:
                     self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
             except Exception as exc:

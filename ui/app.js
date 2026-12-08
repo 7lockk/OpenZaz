@@ -1,16 +1,9 @@
-/* openzaz/ui/app.js — OpenZaz [by Zaz] */
+/* openzaz/ui/app.js — Simple OpenZaz Mobile App (OpenCode Chat + Images + Thinking + Optional ADB Pair) */
 (() => {
   'use strict';
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmtNum = n => {
-    const v = Math.max(0, Math.round(Number(n) || 0));
-    for (const [u, d] of [['B', 1e9], ['M', 1e6], ['k', 1e3]]) {
-      if (v >= d) return (v / d).toFixed(v >= d * 100 ? 0 : 1).replace(/\.0$/, '') + u;
-    }
-    return v.toLocaleString('pt-BR');
-  };
 
   const apiGet = url => fetch(url, { cache: 'no-store' }).then(r => r.json());
   const apiPost = (url, body = {}) => fetch(url, {
@@ -19,20 +12,47 @@
     body: JSON.stringify(body),
   }).then(r => r.json());
 
+  const VARIANT_LABELS = {
+    '': 'Default',
+    none: 'Off',
+    minimal: 'Mínimo',
+    low: 'Baixo',
+    medium: 'Médio',
+    high: 'Alto',
+    xhigh: 'Ultra',
+    max: 'Máximo',
+  };
+
+  const st = {
+    view: 'chat',
+    connected: false,
+    version: '',
+    sessions: [],
+    models: [],
+    agents: [],
+    permissions: [],
+    activeSessionId: '',
+    messages: [],
+    pendingImages: [],
+    busy: false,
+    sse: null,
+    sseTimer: 0,
+    liveText: '',
+    liveReasoning: '',
+    liveTools: new Map(),
+    reloadTimer: 0,
+    adbPollTimer: 0,
+  };
+
   let toastTimer = 0;
   function toast(msg, bad = false) {
     if (!msg) return;
-    try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState(bad ? 'ERROR' : 'SUCCESS', { sound: false }); } catch {}
     const el = $('toast');
     el.hidden = false;
     el.textContent = msg;
     el.style.borderColor = bad ? 'var(--bad)' : 'var(--accent)';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, bad ? 5000 : 3200);
-  }
-
-  function sayUt(text, mood = 'wink', sound = 'chirp') {
-    try { if (typeof ultrat !== 'undefined') ultrat.say(text, { mood, sound, force: true }); } catch {}
+    toastTimer = setTimeout(() => { el.hidden = true; }, bad ? 4800 : 3000);
   }
 
   async function copyText(text) {
@@ -49,1195 +69,759 @@
     }
   }
 
-  window.openzazToast = toast;
-  window.openzazCopy = copyText;
-
-  function openExternal(url) {
-    if (!url) return;
-    apiPost('/api/open-url', { url }).catch(() => {});
-    window.open(url, '_blank', 'noopener,noreferrer');
+  function setView(name) {
+    st.view = name === 'tools' ? 'tools' : 'chat';
+    $('view-chat').classList.toggle('active', st.view === 'chat');
+    $('view-tools').classList.toggle('active', st.view === 'tools');
+    $('btn-tools').classList.toggle('active', st.view === 'tools');
+    if (st.view === 'tools') refreshSystemState();
   }
 
-  const SOURCES = [
-    { name: 'Free Fire', tag: 'FF', url: 'https://pixeldrain.com/u/Kjjqq6NK' },
-    { name: 'Drivers', tag: 'DR', url: 'https://pixeldrain.com/u/Js1Egb9g' },
-    { name: 'DMA', tag: 'DM', url: 'https://pixeldrain.com/u/NLNBLCEK' },
-    { name: 'Spoofer', tag: 'SP', url: 'https://pixeldrain.com/u/3PAn8Szs' },
-    { name: 'Driver EAC & BE', tag: 'EB', url: 'https://pixeldrain.com/u/pSBRtGvd' },
-    { name: 'CS2', tag: 'CS', url: 'https://pixeldrain.com/u/b2Y8kEHy' },
-    { name: 'Roblox', tag: 'RX', url: 'https://pixeldrain.com/u/kwsQtVdM' },
-    { name: 'Fortnite', tag: 'FN', url: 'https://pixeldrain.com/u/ocy37cjL' },
-    { name: 'FiveM', tag: '5M', url: 'https://pixeldrain.com/u/Z4Q9Y8Kf' },
-    { name: 'Rust', tag: 'RS', url: 'https://pixeldrain.com/u/7C1ibsz2' },
-    { name: 'Warzone', tag: 'WZ', url: 'https://pixeldrain.com/u/UUEFLEFw' },
-    { name: 'Blood Strike', tag: 'BS', url: 'https://pixeldrain.com/u/7i2V87Nn' },
-    { name: 'Standoff 2', tag: 'S2', url: 'https://pixeldrain.com/u/nhiVMusS' },
-    { name: 'Minecraft Bedrock 26.63', tag: 'MC', url: 'https://pixeldrain.com/u/VM1qyZTX' },
-    { name: 'DayZ', tag: 'DZ', url: 'https://pixeldrain.com/u/mTkWaj4R' },
-    { name: 'Marvel Rivals', tag: 'MR', url: 'https://pixeldrain.com/u/CGVM3h3R' },
-    { name: 'Robrun', tag: 'RB', url: 'https://pixeldrain.com/u/4ZcLPsUA' },
-    { name: 'R.E.P.O.', tag: 'RP', url: 'https://github.com/Angelwingsov/REPO-Internal' },
-    { name: 'Combat Master', tag: 'CM', url: 'https://gofile.io/d/VBQ8bbG0' },
-  ];
+  function setBusy(on) {
+    st.busy = Boolean(on);
+    $('btn-send').hidden = st.busy;
+    $('btn-stop').hidden = !st.busy;
+  }
 
-  const FF_DUMP = [
-    'uintptr_t Il2Cpp = 0x0;',
-    'uintptr_t UnityCpp = 0x0;',
-    'uintptr_t InitBase = 0xA342EFC;',
-    'uintptr_t StaticClass = 0x5C;',
-    'uintptr_t CurrentMatch = 0x50;',
-    'uintptr_t CurrentMatchGame = 0x4;',
-    'uintptr_t MatchStatus = 0x8C;',
-    'uintptr_t LocalPlayer = 0x94;',
-    'uintptr_t DictionaryEntities = 0x68;',
-    'uintptr_t Player_IsDead = 0x50;',
-    'uintptr_t Player_Name = 0x31C;',
-    'uintptr_t Player_Data = 0x48;',
-    'uintptr_t IsClientBot = 0x324;',
-    'uintptr_t TeamModeID = 0x294;',
-    'uintptr_t Player_ShadowBase = 0x1A60;',
-    'uintptr_t XPose = 0x78;',
-    'uintptr_t PlayerID = 0x268;',
-    'uintptr_t MainCameraTransform = 0x28C;',
-    'uintptr_t FollowCamera = 0x494;',
-    'uintptr_t Collider = 0x4E8;',
-    'uintptr_t AimRotation = 0x440;',
-    'uintptr_t ViewMatrix = 0xE8;',
-    'uintptr_t HeadCollider = 0x360;',
-    'uintptr_t Weapon = 0x434;',
-    'uintptr_t WeaponData = 0x58;',
-    'uintptr_t NoReload = 0xC1;',
-    'uintptr_t UnlimitedAmmo = 0xE0;',
-    'uintptr_t RapidfirePtr = 0x1C8;',
-    'uintptr_t SilentFiring = 0x6C0;',
-    'uintptr_t SilentHit = 0x7D0;',
-  ].join('\n');
+  function setConnDot(state) {
+    const d = $('conn-dot');
+    if (d) d.dataset.state = state;
+  }
 
-  const OFFSETS = [
-    { name: 'Free Fire (Dump C++)', engine: 'Unity IL2CPP', build: '0xA342EFC', dump: FF_DUMP },
-    { name: 'Rust', engine: 'Unity IL2CPP', build: '27170448', url: 'https://www.cheatoffsets.com/g/rust' },
-    { name: 'Fortnite', engine: 'Unreal Engine 5', build: '43.11', url: 'https://www.cheatoffsets.com/g/fortnite' },
-    { name: 'Apex Legends', engine: 'Source Engine', build: '26772072', url: 'https://www.cheatoffsets.com/g/apex' },
-    { name: 'Counter-Strike 2', engine: 'Source 2', build: '26879581', url: 'https://www.cheatoffsets.com/g/cs2' },
-    { name: 'Roblox', engine: 'Hyperion + Luau', build: 'a6be0dc9d0dd480e', url: 'https://www.cheatoffsets.com/g/roblox' },
-    { name: 'FiveM', engine: 'GTA V / Cfx.re', build: '3258', url: 'https://www.cheatoffsets.com/g/fivem' },
-    { name: 'Escape from Tarkov', engine: 'Unity IL2CPP', build: '26970662', url: 'https://www.cheatoffsets.com/g/eft' },
-    { name: 'Warzone', engine: 'IW9 / BO7', build: '26745658', url: 'https://www.cheatoffsets.com/g/warzone' },
-    { name: 'PUBG', engine: 'Unreal Engine', build: 'AllOffsets', url: 'https://alloffsets.lovable.app/g/pubg' },
-    { name: 'Rainbow Six Siege', engine: 'AnvilNext', build: 'AllOffsets', url: 'https://alloffsets.lovable.app/g/r6' },
-    { name: 'Valorant', engine: 'Unreal Engine', build: '16.03', url: 'https://alloffsets.lovable.app/g/valorant' },
-  ];
-
-  const SITES = [
-    { name: 'Paste-Code', sub: 'Snippets', url: 'https://paste-co.de/' },
-    { name: 'OriginKit', sub: 'UI kit', url: 'https://www.originkit.dev/' },
-    { name: 'UnknownCheats', sub: 'Engenharia reversa', url: 'https://www.unknowncheats.me/forum/index.php' },
-    { name: 'Xerozify Offsets', sub: 'Offsets', url: 'https://xerozify.xyz/offsets' },
-    { name: 'Spicetify', sub: 'Spotify custom', url: 'https://spicetify.app/' },
-    { name: 'Pack +10 mil Sites', sub: 'Google Drive', url: 'https://drive.google.com/drive/folders/1ZhRKIzPr_hkMjO8f7msLHi0JECCb-lrU' },
-    { name: 'Extreme Injector', sub: 'DLL Injector', url: 'https://sourceforge.net/projects/extreme-injector.mirror/' },
-    { name: 'Process Hacker', sub: 'Process monitor', url: 'https://sourceforge.net/projects/processhacker/' },
-    { name: 'WeAreDevs', sub: 'Executores', url: 'https://wearedevs.net/exploits' },
-  ];
-
-  const IMGUI_REPO = 'https://github.com/Ch1nChun/ImGuiMenu-s';
-  const IMGUI_ITEMS = [
-    { name: 'Gamesense Menu', credit: 'ImGui', img: 'assets/imgui/23.jpg', url: 'https://pixeldrain.com/u/nTz9xffb' },
-    { name: 'NR Loader', credit: 'NewReality', img: 'assets/imgui/24.jpg', url: 'https://pixeldrain.com/u/RcSg9ddk' },
-    { name: 'Felonious Funnery', credit: 'ImGui', img: 'assets/imgui/25.jpg', url: 'https://pixeldrain.com/u/Qjs87hc3' },
-    { name: 'Syntax Menu', credit: 'Syntax', img: 'assets/imgui/26.jpg', url: 'https://pixeldrain.com/u/zBWeUxcx' },
-    { name: 'Liquid Glass DX11', credit: 'ImGui', img: 'assets/imgui/27.jpg', url: 'https://pixeldrain.com/u/64h3SM24' },
-    ...Array.from({ length: 21 }, (_, i) => ({
-      name: `Menu #${String(i + 1).padStart(2, '0')}`,
-      credit: 'ImGuiMenu-s',
-      img: `assets/imgui/${i + 1}.png`,
-      url: `${IMGUI_REPO}/blob/main/${i + 1}.rar`,
-    })),
-  ];
-
-  let appState = null;
-  let currentTab = 'home';
-  let currentLogTab = 'events';
-  let lastQuickKey = '';
-  let lastEventsKey = '';
-  let lastTunKvKey = '';
-  let lastGwKvKey = '';
-  let lastPxKey = '';
-  let pxPollTimer = 0;
-  let lanesData = [];
-  let lanesFilter = 'all';
-  let mkKind = 'all';
-  let mkOffset = 0;
-  let mkTotal = 0;
-  const mkCart = new Set();
-  let mkPollTimer = 0;
-  let laneTestPollTimer = 0;
-  let agentsCache = [];
-  let agentTarget = 'both';
-  let asciiThemes = [];
-  let asciiPreviewTheme = null;
-  let asciiBgTheme = null;
-  let asciiRaf = 0;
-  let prJobId = '';
-  let prPollTimer = 0;
-
-  function switchTab(tab, animate = true) {
-    const changed = tab !== currentTab;
-    currentTab = tab;
-    const apply = () => {
-      document.querySelectorAll('.page').forEach(s => s.classList.toggle('active', s.dataset.page === tab));
-      document.querySelectorAll('.dock button').forEach(b => {
-        if (b.dataset.nav === tab) b.setAttribute('aria-current', 'page');
-        else b.removeAttribute('aria-current');
-      });
-      if (tab === 'chat') window.openzazChat?.open();
-      if (tab === 'tunnel') loadLanes();
-      if (tab === 'market' && !$('mk-list').children.length) loadMarket(true);
-      if (tab === 'agents' && !agentsCache.length) loadAgents();
-      if (tab === 'more') closeSubView();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    };
-    if (animate && changed && typeof ultrat !== 'undefined' && ultrat.morphTo) {
-      ultrat.morphTo(tab, apply);
-    } else {
-      apply();
-      if (changed && typeof ultrat !== 'undefined' && ultrat.animatePageIn) {
-        const activePage = document.querySelector(`.page[data-page="${tab}"]`);
-        if (activePage) ultrat.animatePageIn(activePage);
+  /* ---- Markdown Renderer ---- */
+  function renderMd(raw) {
+    const src = String(raw || '');
+    if (!src) return '';
+    const blocks = [];
+    const fenced = src.replace(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (_m, lang, code) => {
+      const i = blocks.length;
+      blocks.push({ lang: (lang || 'code').trim(), code: code.replace(/\n$/, '') });
+      return `\u0000B_${i}\u0000`;
+    });
+    let html = esc(fenced)
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">$1</a>');
+    const out = [];
+    let inList = false;
+    for (const line of html.split('\n')) {
+      if (/^\u0000B_\d+\u0000$/.test(line.trim())) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(line.trim());
+      } else if (/^\s*[-*]\s+/.test(line)) {
+        if (!inList) { out.push('<ul>'); inList = true; }
+        out.push(`<li>${line.replace(/^\s*[-*]\s+/, '')}</li>`);
+      } else if (!line.trim()) {
+        if (inList) { out.push('</ul>'); inList = false; }
+      } else {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<p>${line}</p>`);
       }
+    }
+    if (inList) out.push('</ul>');
+    return out.join('').replace(/\u0000B_(\d+)\u0000/g, (_m, iStr) => {
+      const b = blocks[Number(iStr)];
+      if (!b) return '';
+      const b64 = btoa(unescape(encodeURIComponent(b.code)));
+      return `<div class="code-box"><div class="code-head"><span>${esc(b.lang)}</span><button type="button" class="code-copy" data-copy-b64="${b64}">Copiar</button></div><pre><code>${esc(b.code)}</code></pre></div>`;
+    });
+  }
+
+  /* ---- Model, Thinking Level & Agent Pickers ---- */
+  function currentModelMeta() {
+    const v = $('sel-model').value;
+    if (!v) return null;
+    const [providerID, id] = v.split('::');
+    return st.models.find(m => m.providerID === providerID && m.id === id) || null;
+  }
+
+  function renderThinkPicker(preferred = null) {
+    const sel = $('sel-think');
+    const meta = currentModelMeta();
+    const variants = Array.isArray(meta?.variants) ? meta.variants : [];
+    const opts = [''].concat(variants);
+    const saved = (() => { try { return localStorage.getItem('openzaz.variant') || ''; } catch { return ''; } })();
+    const want = preferred !== null ? String(preferred || '') : (sel.value || saved);
+    sel.innerHTML = opts.map(v => `<option value="${esc(v)}">${esc(VARIANT_LABELS[v] || v)}</option>`).join('');
+    sel.disabled = variants.length === 0;
+    sel.value = opts.includes(want) ? want : '';
+    sel.dataset.active = sel.value ? '1' : '0';
+  }
+
+  function selectedModelObj() {
+    const v = $('sel-model').value;
+    if (!v) return null;
+    const parts = v.split('::');
+    if (parts.length !== 2) return null;
+    const obj = { providerID: parts[0], id: parts[1] };
+    const t = $('sel-think');
+    if (t && !t.disabled && t.value) obj.variant = t.value;
+    return obj;
+  }
+
+  function renderPickers(defaultModel) {
+    const mSel = $('sel-model');
+    if (st.models.length) {
+      const prev = mSel.value;
+      mSel.innerHTML = st.models.map(m => {
+        const val = `${m.providerID}::${m.id}`;
+        const tag = [m.free ? 'FREE' : '', m.vision ? 'IMG' : ''].filter(Boolean).join('·');
+        return `<option value="${esc(val)}">${esc(tag ? `${m.name} [${tag}]` : m.name)}</option>`;
+      }).join('');
+      const saved = (() => { try { return localStorage.getItem('openzaz.model') || ''; } catch { return ''; } })();
+      const def = defaultModel?.providerID && defaultModel?.id ? `${defaultModel.providerID}::${defaultModel.id}` : '';
+      const pick = [prev, saved, def].find(v => v && Array.from(mSel.options).some(o => o.value === v));
+      if (pick) mSel.value = pick;
+      renderThinkPicker(defaultModel?.variant ?? null);
+    }
+    const aSel = $('sel-agent');
+    if (st.agents.length) {
+      const prev = aSel.value;
+      aSel.innerHTML = st.agents.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+      if (prev && Array.from(aSel.options).some(o => o.value === prev)) aSel.value = prev;
     }
   }
 
-  function openSubView(sub) {
-    const titles = {
-      scanner: 'Scanner', prompts: 'Prompts', sources: 'Sources',
-      offsets: 'Offsets', imgui: 'ImGui', sites: 'Sites',
-      ascii: 'ASCII', backups: 'Backups', settings: 'Config',
-    };
-    const isEvilItem = ['scanner', 'prompts', 'sources', 'offsets', 'imgui', 'sites'].includes(sub);
-    if (isEvilItem && !(appState?.settings?.evil_mode)) {
-      $('inp-evil-pass').value = '';
-      $('dlg-evil').showModal();
+  function syncActiveSessionPickers() {
+    const cur = st.sessions.find(s => s.id === st.activeSessionId);
+    if (cur?.model?.providerID && cur?.model?.id) {
+      const val = `${cur.model.providerID}::${cur.model.id}`;
+      const mSel = $('sel-model');
+      if (Array.from(mSel.options).some(o => o.value === val)) mSel.value = val;
+      renderThinkPicker(cur.model.variant || '');
+    } else {
+      renderThinkPicker(null);
+    }
+    if (cur?.agent && Array.from($('sel-agent').options).some(o => o.value === cur.agent)) {
+      $('sel-agent').value = cur.agent;
+    }
+  }
+
+  /* ---- Chat Feed Rendering ---- */
+  function renderTool(t) {
+    const s = String(t.status || 'running');
+    const cls = s === 'error' ? 'st-err' : (s === 'completed' || s === 'success') ? 'st-ok' : 'st-run';
+    const lbl = s === 'error' ? 'ERRO' : (s === 'completed' || s === 'success') ? 'OK' : 'RODANDO…';
+    const body = [
+      t.input ? `INPUT:\n${typeof t.input === 'string' ? t.input : JSON.stringify(t.input, null, 2)}` : '',
+      t.output ? `OUTPUT:\n${t.output}` : '',
+      t.error ? `ERROR:\n${t.error}` : '',
+    ].filter(Boolean).join('\n\n');
+    return `<details class="fold"><summary><span>⚙ ${esc(t.name || 'tool')}</span><span class="${cls}">${lbl}</span></summary>${body ? `<pre>${esc(body.slice(0, 1800))}</pre>` : ''}</details>`;
+  }
+
+  function renderFeed(forceScroll = false) {
+    const feed = $('feed');
+    const hasLive = st.busy || st.liveText || st.liveReasoning || st.liveTools.size > 0;
+
+    if (!st.messages.length && !hasLive && !st.permissions.length) {
+      feed.innerHTML = `
+        <div class="empty">
+          <img src="assets/openzaz.svg" alt="OpenZaz">
+          <h1>No que posso te ajudar?</h1>
+          <p>${st.connected ? `OpenCode v${esc(st.version)} pronto no seu celular.` : 'Conectando ao OpenCode local…'}</p>
+          <div class="starters">
+            <button type="button" class="starter" data-q="Analise os arquivos desta pasta e resuma o projeto.">Analisar pasta</button>
+            <button type="button" class="starter" data-q="Me ajude a corrigir um erro no meu código.">Corrigir erro</button>
+            <button type="button" class="starter" data-q="Crie um script em Python simples e limpo.">Criar script</button>
+          </div>
+        </div>
+      `;
+      feed.querySelectorAll('[data-q]').forEach(b => {
+        b.onclick = () => { $('chat-input').value = b.dataset.q; $('chat-input').focus(); };
+      });
       return;
     }
-    switchTab('more', false);
-    $('more-hub-root').hidden = true;
-    $('more-subview').hidden = false;
-    $('subview-title').textContent = titles[sub] || sub;
-    document.querySelectorAll('.subpanel').forEach(p => { p.hidden = p.dataset.sub !== sub; });
-    const subPanel = document.querySelector(`.subpanel[data-sub="${sub}"]`);
-    if (subPanel && typeof ultrat !== 'undefined' && ultrat.animatePageIn) ultrat.animatePageIn(subPanel);
-    if (sub === 'backups') loadBackups();
-    if (sub === 'prompts') checkPromptsHealth();
-    if (sub === 'ascii') initAsciiStudio();
-  }
 
-  function closeSubView() {
-    $('more-subview').hidden = true;
-    $('more-hub-root').hidden = false;
-    if (typeof ultrat !== 'undefined' && ultrat.animatePageIn) ultrat.animatePageIn($('more-hub-root'));
-  }
+    const html = [];
+    for (const m of st.messages) {
+      if (m.role === 'user') {
+        const imgs = (m.files || []).filter(f => f.is_image && f.url).map(f =>
+          `<img class="img-thumb" src="${esc(f.url)}" alt="${esc(f.name)}" data-zoom="${esc(f.url)}">`
+        ).join('');
+        html.push(`<div class="msg user"><div class="bubble">${imgs ? `<div class="imgs">${imgs}</div>` : ''}<div class="md">${renderMd(m.text)}</div></div></div>`);
+      } else if (m.role === 'assistant') {
+        const parts = [];
+        for (const p of (m.parts || [])) {
+          if (p.type === 'reasoning' && p.text) parts.push(`<details class="fold"><summary><span>Pensamento</span></summary><pre>${esc(p.text)}</pre></details>`);
+          else if (p.type === 'tool') parts.push(renderTool(p));
+          else if (p.type === 'text' && p.text) parts.push(`<div class="md">${renderMd(p.text)}</div>`);
+        }
+        if (!parts.length) continue;
+        const meta = [m.model?.id || 'opencode', m.agent || ''].filter(Boolean).join(' · ');
+        html.push(`<div class="msg assistant"><div class="msg-meta">${esc(meta)}</div><div class="bubble">${parts.join('')}</div></div>`);
+      } else if (m.role === 'error') {
+        html.push(`<div class="msg error"><div class="bubble">${esc(m.text)}</div></div>`);
+      }
+    }
 
-  function applyTheme(theme, persist = false) {
-    const valid = ['amoled', 'stealth', 'light'].includes(theme) ? theme : 'amoled';
-    document.documentElement.dataset.theme = valid;
-    try { localStorage.setItem('openzaz-theme', valid); } catch {}
-    document.querySelectorAll('[data-theme-pick]').forEach(b => {
-      b.setAttribute('aria-pressed', String(b.dataset.themePick === valid));
+    if (hasLive) {
+      const live = [];
+      if (st.liveReasoning) live.push(`<details class="fold"><summary><span>Pensando…</span></summary><pre>${esc(st.liveReasoning)}</pre></details>`);
+      for (const t of st.liveTools.values()) live.push(renderTool(t));
+      if (st.liveText) live.push(`<div class="md">${renderMd(st.liveText)}<span class="cursor"></span></div>`);
+      else live.push(`<div class="md"><span class="muted mono">gerando resposta…</span><span class="cursor"></span></div>`);
+      html.push(`<div class="msg assistant"><div class="msg-meta">${esc(selectedModelObj()?.id || 'opencode')} · ao vivo</div><div class="bubble">${live.join('')}</div></div>`);
+    }
+
+    for (const perm of st.permissions) {
+      const pid = perm.id || perm.requestID || '';
+      const sid = perm.sessionID || st.activeSessionId;
+      const title = perm.title || perm.permission || perm.tool || 'Permissão solicitada';
+      const detail = perm.metadata ? JSON.stringify(perm.metadata, null, 2) : (perm.pattern || '');
+      html.push(`
+        <div class="perm">
+          <strong>Permissão: ${esc(title)}</strong>
+          ${detail ? `<pre>${esc(String(detail).slice(0, 600))}</pre>` : ''}
+          <div class="row-wrap">
+            <button type="button" class="btn sm primary" data-perm="once" data-sid="${esc(sid)}" data-rid="${esc(pid)}">Permitir</button>
+            <button type="button" class="btn sm" data-perm="always" data-sid="${esc(sid)}" data-rid="${esc(pid)}">Sempre</button>
+            <button type="button" class="btn sm danger" data-perm="reject" data-sid="${esc(sid)}" data-rid="${esc(pid)}">Recusar</button>
+          </div>
+        </div>
+      `);
+    }
+
+    feed.innerHTML = html.join('');
+    feed.querySelectorAll('[data-copy-b64]').forEach(b => {
+      b.onclick = () => { try { copyText(decodeURIComponent(escape(atob(b.dataset.copyB64)))); } catch {} };
     });
-    if (persist) apiPost('/api/settings', { ui_theme: valid }).catch(() => {});
+    feed.querySelectorAll('[data-zoom]').forEach(img => {
+      img.onclick = () => { $('dlg-img-el').src = img.dataset.zoom; $('dlg-img').showModal(); };
+    });
+    feed.querySelectorAll('[data-perm]').forEach(b => {
+      b.onclick = async () => {
+        const r = await apiPost('/api/chat/permission', { session_id: b.dataset.sid, request_id: b.dataset.rid, decision: b.dataset.perm });
+        if (!r.ok) toast(r.error || 'Erro ao responder permissão', true);
+        st.permissions = st.permissions.filter(p => (p.id || p.requestID) !== b.dataset.rid);
+        renderFeed();
+      };
+    });
+
+    const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140;
+    if (forceScroll || nearBottom) feed.scrollTop = feed.scrollHeight;
   }
 
-  function applyEvilUi(on) {
-    document.documentElement.dataset.evil = on ? '1' : '0';
-    $('chk-evil-toggle').checked = Boolean(on);
-    $('evil-banner-title').textContent = on ? 'Overclock ativo' : 'Desbloquear extras';
-    document.querySelectorAll('[data-evil-item="1"]').forEach(el => el.classList.toggle('locked', !on));
-    try { if (typeof ultrat !== 'undefined') ultrat.setEvil(Boolean(on)); } catch {}
+  /* ---- Image Upload + Smart Resize ---- */
+  function renderAttachments() {
+    const row = $('attach-row');
+    if (!st.pendingImages.length) { row.hidden = true; row.innerHTML = ''; return; }
+    row.hidden = false;
+    row.innerHTML = st.pendingImages.map((img, i) => `
+      <div class="attach-chip">
+        <img src="${esc(img.data_url)}" alt="${esc(img.name)}">
+        <button type="button" class="attach-rm" data-rm="${i}" aria-label="Remover">×</button>
+      </div>
+    `).join('');
+    row.querySelectorAll('[data-rm]').forEach(b => {
+      b.onclick = () => { st.pendingImages.splice(Number(b.dataset.rm), 1); renderAttachments(); };
+    });
   }
 
-  let lastQuickSessKey = '';
-  async function loadHomeSessions() {
-    const box = $('home-sessions-list');
-    if (!box) return;
-    try {
-      const r = await apiGet('/api/chat/sessions');
-      if (!r.ok) {
-        box.innerHTML = '<small class="muted mono">Toque em Abrir Chat para parear o OpenCode.</small>';
-        return;
-      }
-      const list = (r.sessions || []).slice(0, 3);
-      const key = JSON.stringify(list.map(s => [s.id, s.title, s.model?.id, s.busy]));
-      if (key === lastQuickSessKey) return;
-      lastQuickSessKey = key;
-      if (!list.length) {
-        box.innerHTML = '<small class="muted mono">Nenhuma conversa ainda — toque em + Nova.</small>';
-        return;
-      }
-      box.innerHTML = list.map(s => `
-        <button type="button" class="home-sess-item" data-home-sess="${esc(s.id)}">
-          <strong>${esc(s.title)}</strong>
-          <small>${esc(s.busy ? 'ATIVO' : (s.model?.id || s.agent || 'opencode'))}</small>
-        </button>
-      `).join('');
-      box.querySelectorAll('[data-home-sess]').forEach(btn => {
-        btn.onclick = () => {
-          const sid = btn.dataset.homeSess;
-          switchTab('chat', true);
-          window.openzazChat?.openSession(sid);
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith('image/')) return reject(new Error('Selecione uma imagem.'));
+      const fr = new FileReader();
+      fr.onerror = () => reject(new Error('Erro ao ler imagem.'));
+      fr.onload = () => {
+        const raw = String(fr.result || '');
+        if (file.size <= 1.8 * 1024 * 1024 || file.type === 'image/gif') {
+          return resolve({ name: file.name || 'imagem.png', mime: file.type, data_url: raw });
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxD = 1600;
+          let w = img.width, h = img.height;
+          if (w > maxD || h > maxD) {
+            const r = Math.min(maxD / w, maxD / h);
+            w = Math.round(w * r); h = Math.round(h * r);
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve({ name: (file.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg', data_url: c.toDataURL('image/jpeg', 0.85) });
         };
-      });
-    } catch {
-      box.innerHTML = '<small class="muted mono">OpenCode offline.</small>';
+        img.onerror = () => resolve({ name: file.name || 'imagem.png', mime: file.type, data_url: raw });
+        img.src = raw;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  async function addImages(files) {
+    for (const f of Array.from(files || []).filter(x => x.type?.startsWith('image/')).slice(0, 4)) {
+      if (st.pendingImages.length >= 4) { toast('Máximo de 4 imagens por mensagem.', true); break; }
+      try { st.pendingImages.push(await readImage(f)); } catch (e) { toast(e.message, true); }
+    }
+    renderAttachments();
+  }
+
+  /* ---- OpenCode Sessions & SSE ---- */
+  async function loadMessages(sid) {
+    if (!sid) return;
+    const r = await apiGet(`/api/chat/messages?session_id=${encodeURIComponent(sid)}`);
+    if (!r.ok || sid !== st.activeSessionId) return;
+    st.messages = r.messages || [];
+    renderFeed(true);
+  }
+
+  async function selectSession(sid) {
+    st.activeSessionId = sid;
+    st.liveText = ''; st.liveReasoning = ''; st.liveTools.clear();
+    syncActiveSessionPickers();
+    try { localStorage.setItem('openzaz.session', sid); } catch {}
+    await loadMessages(sid);
+  }
+
+  async function newSession() {
+    const r = await apiPost('/api/chat/sessions/new', { model: selectedModelObj(), agent: $('sel-agent').value });
+    if (!r.ok) return toast(r.error || 'Erro ao criar conversa', true);
+    const s = r.session || {};
+    if (s.id) {
+      st.sessions.unshift({ id: s.id, title: s.title || 'Nova conversa', agent: s.agent || $('sel-agent').value, model: s.model || selectedModelObj() });
+      await selectSession(s.id);
+      renderSessionsDialog();
+      toast('Nova conversa.');
     }
   }
 
-  async function refreshState() {
+  function renderSessionsDialog() {
+    const box = $('sessions-list');
+    if (!st.sessions.length) { box.innerHTML = '<p class="muted">Nenhuma conversa ainda.</p>'; return; }
+    box.innerHTML = st.sessions.map(s => `
+      <div class="sess-row ${s.id === st.activeSessionId ? 'active' : ''}">
+        <button type="button" class="sess-pick" data-open="${esc(s.id)}">
+          <strong>${esc(s.title)}</strong>
+          <small>${esc(s.model?.id || s.agent || 'opencode')}</small>
+        </button>
+        <button type="button" class="btn sm danger" data-del="${esc(s.id)}" aria-label="Excluir">✕</button>
+      </div>
+    `).join('');
+    box.querySelectorAll('[data-open]').forEach(b => {
+      b.onclick = async () => { $('dlg-sessions').close(); setView('chat'); await selectSession(b.dataset.open); };
+    });
+    box.querySelectorAll('[data-del]').forEach(b => {
+      b.onclick = async () => {
+        const sid = b.dataset.del;
+        const r = await apiPost('/api/chat/sessions/delete', { session_id: sid });
+        if (!r.ok) return toast(r.error || 'Erro ao excluir', true);
+        st.sessions = st.sessions.filter(x => x.id !== sid);
+        if (st.activeSessionId === sid) {
+          st.activeSessionId = st.sessions[0]?.id || '';
+          if (st.activeSessionId) await loadMessages(st.activeSessionId);
+          else { st.messages = []; renderFeed(); }
+        }
+        renderSessionsDialog();
+      };
+    });
+  }
+
+  function scheduleReload() {
+    clearTimeout(st.reloadTimer);
+    st.reloadTimer = setTimeout(async () => {
+      if (st.activeSessionId) await loadMessages(st.activeSessionId);
+      const sr = await apiGet('/api/chat/sessions').catch(() => null);
+      if (sr?.ok) st.sessions = sr.sessions || [];
+    }, 180);
+  }
+
+  function onSse(raw) {
+    let ev = null;
+    try { ev = JSON.parse(raw); } catch { return; }
+    if (!ev || typeof ev !== 'object') return;
+    const type = String(ev.type || '');
+    const p = ev.properties || ev.data || ev;
+    const sid = String(p.sessionID || p.sessionId || ev.sessionID || '');
+
+    if (type === 'permission.asked') {
+      const pid = p.id || p.requestID || '';
+      if (pid && !st.permissions.some(x => (x.id || x.requestID) === pid)) { st.permissions.push(p); renderFeed(true); }
+      return;
+    }
+    if (type === 'permission.replied') {
+      const pid = p.requestID || p.id || '';
+      st.permissions = st.permissions.filter(x => (x.id || x.requestID) !== pid);
+      renderFeed();
+      return;
+    }
+    if (sid && st.activeSessionId && sid !== st.activeSessionId) return;
+
+    if (type === 'session.execution.started' || type === 'session.step.started') {
+      setBusy(true); renderFeed();
+    } else if (type === 'session.text.delta') {
+      setBusy(true);
+      const d = p.delta ?? p.text ?? '';
+      if (d) { st.liveText += String(d); renderFeed(); }
+    } else if (type === 'session.reasoning.delta') {
+      setBusy(true);
+      const d = p.delta ?? p.text ?? '';
+      if (d) { st.liveReasoning += String(d); renderFeed(); }
+    } else if (type === 'session.tool.called' || type === 'session.tool.input.started') {
+      setBusy(true);
+      const tid = String(p.callID || p.toolID || p.id || `t_${st.liveTools.size}`);
+      st.liveTools.set(tid, { id: tid, name: String(p.name || p.tool || 'tool'), status: 'running', input: p.input || '', output: '' });
+      renderFeed();
+    } else if (type === 'session.tool.success' || type === 'session.tool.failed') {
+      const tid = String(p.callID || p.toolID || p.id || '');
+      const cur = st.liveTools.get(tid) || { id: tid, name: String(p.name || p.tool || 'tool') };
+      cur.status = type === 'session.tool.success' ? 'completed' : 'error';
+      if (p.output !== undefined) cur.output = typeof p.output === 'string' ? p.output : JSON.stringify(p.output);
+      if (p.error) cur.error = String(p.error);
+      st.liveTools.set(tid, cur);
+      renderFeed();
+    } else if (['session.idle', 'session.execution.succeeded', 'session.execution.failed', 'session.execution.interrupted'].includes(type)) {
+      setBusy(false);
+      st.liveText = ''; st.liveReasoning = ''; st.liveTools.clear();
+      scheduleReload();
+      if (type === 'session.execution.failed') toast(p.error || 'Erro na execução.', true);
+    }
+  }
+
+  function startSse() {
+    if (st.sse) { try { st.sse.close(); } catch {} st.sse = null; }
+    clearTimeout(st.sseTimer);
+    try {
+      const es = new EventSource('/api/chat/events');
+      st.sse = es;
+      es.onmessage = e => onSse(e.data);
+      es.onerror = () => {
+        try { es.close(); } catch {}
+        st.sse = null;
+        if (st.connected) st.sseTimer = setTimeout(startSse, 3500);
+      };
+    } catch {}
+  }
+
+  async function connectOpenCode() {
+    setConnDot('warn');
+    try {
+      const r = await apiPost('/api/chat/connect', {});
+      if (!r.ok) {
+        st.connected = false;
+        setConnDot('bad');
+        toast(r.error || 'OpenCode offline.', true);
+        renderFeed();
+        return;
+      }
+      st.connected = true;
+      st.version = r.version || '';
+      st.sessions = r.sessions || [];
+      st.models = r.models || [];
+      st.agents = r.agents || [];
+      st.permissions = r.permissions || [];
+      setConnDot('ok');
+      renderPickers(r.default_model);
+
+      const saved = (() => { try { return localStorage.getItem('openzaz.session') || ''; } catch { return ''; } })();
+      const pick = st.sessions.find(s => s.id === saved)?.id || st.sessions[0]?.id || '';
+      if (pick) {
+        st.activeSessionId = pick;
+        syncActiveSessionPickers();
+        await loadMessages(pick);
+      } else {
+        st.activeSessionId = '';
+        st.messages = [];
+        renderFeed();
+      }
+      startSse();
+    } catch {
+      st.connected = false;
+      setConnDot('bad');
+      renderFeed();
+    }
+  }
+
+  async function sendMessage() {
+    if (st.busy) return;
+    const ta = $('chat-input');
+    const text = (ta.value || '').trim();
+    const images = st.pendingImages.slice();
+    if (!text && !images.length) return;
+    if (!st.connected) { await connectOpenCode(); if (!st.connected) return; }
+
+    const promptText = text || 'Analise a imagem enviada.';
+    st.messages.push({
+      id: `local_${Date.now()}`,
+      role: 'user',
+      text: promptText,
+      files: images.map(i => ({ name: i.name, url: i.data_url, is_image: true })),
+      created: Date.now(),
+    });
+    ta.value = ''; autoResize(ta);
+    st.pendingImages = []; renderAttachments();
+    st.liveText = ''; st.liveReasoning = ''; st.liveTools.clear();
+    setBusy(true); renderFeed(true);
+
+    try {
+      const r = await apiPost('/api/chat/send', {
+        session_id: st.activeSessionId,
+        text: promptText,
+        images,
+        model: selectedModelObj(),
+        agent: $('sel-agent').value,
+      });
+      if (!r.ok) {
+        setBusy(false);
+        toast(r.error || 'Erro ao enviar.', true);
+        st.messages.push({ id: `err_${Date.now()}`, role: 'error', text: r.error || 'Falha no envio.', created: Date.now() });
+        renderFeed(true);
+        return;
+      }
+      if (r.session_id && r.session_id !== st.activeSessionId) {
+        st.activeSessionId = r.session_id;
+        try { localStorage.setItem('openzaz.session', r.session_id); } catch {}
+        const sr = await apiGet('/api/chat/sessions').catch(() => null);
+        if (sr?.ok) st.sessions = sr.sessions || [];
+      }
+    } catch (e) {
+      setBusy(false);
+      toast(e.message || 'Erro de rede.', true);
+    }
+  }
+
+  async function stopRun() {
+    if (!st.activeSessionId) return;
+    await apiPost('/api/chat/abort', { session_id: st.activeSessionId }).catch(() => {});
+    setBusy(false);
+    st.liveText = ''; st.liveReasoning = ''; st.liveTools.clear();
+    scheduleReload();
+    toast('Interrompido.');
+  }
+
+  /* ---- Controle & Optional ADB State ---- */
+  function renderAdb(adb) {
+    if (!adb) return;
+    const enabled = Boolean(adb.enabled);
+    $('chk-adb-enable').checked = enabled;
+    $('adb-panel').hidden = !enabled;
+    if (!enabled) return;
+
+    const badge = $('adb-badge');
+    const job = adb.install_job || {};
+    if (job.running) {
+      badge.textContent = 'Instalando…';
+      badge.className = 'badge';
+      $('adb-install-box').hidden = true;
+      $('adb-controls').hidden = true;
+      clearTimeout(st.adbPollTimer);
+      st.adbPollTimer = setTimeout(refreshSystemState, 2200);
+      return;
+    }
+
+    if (!adb.installed) {
+      badge.textContent = 'Não instalado';
+      badge.className = 'badge bad';
+      $('adb-install-box').hidden = false;
+      $('adb-controls').hidden = true;
+      return;
+    }
+
+    $('adb-install-box').hidden = true;
+    $('adb-controls').hidden = false;
+    const devs = adb.devices || [];
+    if (adb.connected) {
+      badge.textContent = 'Conectado';
+      badge.className = 'badge ok';
+    } else {
+      badge.textContent = 'Pronto (desconectado)';
+      badge.className = 'badge';
+    }
+    const devBox = $('adb-devices-box');
+    if (devs.length) {
+      devBox.hidden = false;
+      $('adb-devices-out').textContent = devs.map(d => `${d.serial}  [${d.state}]${d.model ? ' · ' + d.model : ''}`).join('\n');
+    } else {
+      devBox.hidden = true;
+    }
+  }
+
+  async function refreshSystemState() {
     try {
       const data = await apiGet('/api/state');
       if (!data.ok) return;
-      appState = data;
-      renderState(data);
-      // Reflect real active background jobs on Ultra-T
-      const busyJob = Boolean(data.infinite?.opencode_install_job?.running || data.proxies?.job?.running);
-      if (busyJob && typeof ultrat !== 'undefined' && ultrat.setState) {
-        ultrat.setState('EXECUTING');
+      renderAdb(data.adb);
+
+      const inf = data.infinite || {};
+      const chat = data.chat || {};
+      const ocBadge = $('oc-badge');
+      if (!inf.opencode_installed) {
+        ocBadge.textContent = 'Não instalado';
+        ocBadge.className = 'badge bad';
+        $('oc-status-sub').textContent = 'Toque abaixo para instalar o OpenCode ARM64.';
+        $('btn-oc-install').hidden = false;
+      } else {
+        $('btn-oc-install').hidden = true;
+        ocBadge.textContent = chat.connected ? `v${chat.version || '2'} ON` : 'OFF';
+        ocBadge.className = 'badge ' + (chat.connected ? 'ok' : 'bad');
+        $('oc-status-sub').textContent = chat.connected ? `Conectado em ${chat.url}` : 'Toque em Reconectar para parear.';
       }
-    } catch {
-      $('top-status-pill').dataset.state = 'bad';
-      $('top-status-text').textContent = 'OFF';
-      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('ERROR', { sound: false }); } catch {}
-    }
-  }
 
-  function renderState(data) {
-    const inf = data.infinite || {};
-    const px = data.proxies || {};
-    const gw = data.gateway || {};
-    const cfg = data.settings || {};
-    const ag = data.agents || {};
-    const egress = cfg.egress_mode || 'infinite';
+      const px = data.proxies || {};
+      $('px-badge').textContent = String(px.count || 0);
+      $('px-badge').className = 'badge ' + (px.count > 0 ? 'ok' : '');
+      $('px-sub').textContent = px.job?.running
+        ? (px.job.message || 'Buscando proxies…')
+        : (px.active ? `Ativo: ${px.active.addr} (${px.active.ms}ms)` : 'Opcional — proxies testados no opencode.ai');
 
-    $('home-ver').textContent = `v${data.app?.version || '1.0.0'}`;
-    const pill = $('top-status-pill');
-    if (egress === 'pool' && px.active) {
-      pill.dataset.state = 'ok';
-      $('top-status-text').textContent = `PX ${px.count}`;
-    } else if (inf.tunnel_running) {
-      pill.dataset.state = 'ok';
-      $('top-status-text').textContent = `:${inf.tunnel_port}`;
-    } else if (inf.configured || px.count > 0) {
-      pill.dataset.state = 'warn';
-      $('top-status-text').textContent = 'READY';
-    } else {
-      pill.dataset.state = 'bad';
-      $('top-status-text').textContent = 'SETUP';
-    }
-
-    $('home-greeting').textContent = (inf.tunnel_running || (egress === 'pool' && px.active)) ? 'Rota Ativa' : 'OpenZaz';
-    const subParts = [];
-    if (inf.opencode_installed) subParts.push(inf.opencode_version || 'OpenCode');
-    if (egress === 'pool') subParts.push(`Proxy Grátis (${px.count || 0})`);
-    else if (inf.configured) subParts.push(`${inf.lanes_free}/${inf.lanes_total} lanes`);
-    if (gw.running) subParts.push(`GW :${gw.port}`);
-    $('home-health-sub').textContent = subParts.join(' · ') || 'Termux pronto';
-
-    document.querySelectorAll('#mode-switch button').forEach(b => {
-      b.setAttribute('aria-pressed', String(b.dataset.complexity === (cfg.complexity || 'simple')));
-    });
-
-    const qtOc = $('qt-opencode');
-    const instJob = inf.opencode_install_job || {};
-    const chatLive = Boolean(data.chat?.connected || inf.opencode_web_running);
-    qtOc.classList.toggle('is-on', chatLive);
-    if (!inf.opencode_installed) {
-      $('qt-oc-title').textContent = instJob.running ? 'Instalando OpenCode…' : 'Instalar OpenCode';
-      $('qt-oc-badge').textContent = instJob.running ? '…' : 'SETUP';
-      $('qt-oc-sub').textContent = instJob.message || 'Toque para baixar e configurar automático';
-    } else {
-      $('qt-oc-title').textContent = 'Abrir Chat OpenCode';
-      $('qt-oc-badge').textContent = chatLive ? 'ON' : 'ABRIR';
-      $('qt-oc-sub').textContent = chatLive ? 'Pareado · interface OpenZaz com imagem' : 'Conecta automático no chat do OpenZaz';
-    }
-
-    const qtTun = $('qt-tunnel');
-    qtTun.classList.toggle('is-on', Boolean(inf.tunnel_running));
-    $('qt-tun-badge').textContent = inf.tunnel_running ? `:${inf.tunnel_port}` : 'OFF';
-    $('qt-tun-sub').textContent = inf.tunnel_running ? 'Ativo' : 'Route64';
-
-    $('qt-hop-badge').textContent = String(inf.hops || 0);
-    $('qt-hop-sub').textContent = inf.current_index >= 0 ? `#${inf.current_index}` : 'Nova lane';
-
-    const qtGw = $('qt-gateway');
-    qtGw.classList.toggle('is-on', Boolean(gw.running));
-    $('qt-gw-badge').textContent = gw.running ? 'ON' : 'OFF';
-    $('qt-gw-sub').textContent = gw.running ? `${gw.stats?.requests || 0} req` : ':4199';
-
-    if (egress === 'pool' || (!inf.configured && px.active)) {
-      $('home-lane-ip').textContent = px.active ? px.active.addr : 'Pool vazio (busque em Túnel)';
-      $('home-prefix').textContent = px.active ? `Proxy Grátis · ${px.active.source || ''}` : 'Proxy Pool Grátis (sem conta)';
-      const latEl = $('home-lane-lat');
-      latEl.textContent = px.active ? `${px.active.ms}ms` : 'OFF';
-      latEl.className = 'tag ' + (px.active ? 'ok' : '');
-      $('home-pool-text').textContent = `Proxies válidos: ${px.count || 0}`;
-      $('home-lane-idx').textContent = px.index >= 0 ? `#${px.index}` : '#—';
-      $('home-pool-fill').style.width = `${Math.min(100, (px.count || 0) * 5)}%`;
-    } else {
-      $('home-lane-ip').textContent = inf.current_lane || 'Não configurado';
-      $('home-prefix').textContent = inf.prefix || 'Rode: infinite-termux setup (ou use Proxy Grátis)';
-      const latEl = $('home-lane-lat');
-      latEl.textContent = inf.latency_ms > 0 ? `${inf.latency_ms}ms` : (inf.tunnel_running ? 'ON' : 'Standby');
-      latEl.className = 'tag ' + (inf.latency_ms > 0 || inf.tunnel_running ? 'ok' : '');
-      const pct = inf.lanes_total ? Math.round((inf.lanes_free / inf.lanes_total) * 100) : 0;
-      $('home-pool-text').textContent = `Livres: ${inf.lanes_free || 0} / ${inf.lanes_total || 0}`;
-      $('home-lane-idx').textContent = inf.current_index >= 0 ? `#${inf.current_index}` : '#—';
-      $('home-pool-fill').style.width = `${pct}%`;
-    }
-
-    const wl = Boolean(cfg.wakelock_enabled);
-    $('btn-home-wakelock').textContent = `Wake-Lock: ${wl ? 'ON' : 'OFF'}`;
-    $('btn-home-wakelock').classList.toggle('neon', wl);
-    $('chk-wakelock').checked = wl;
-
-    $('home-agent-title').textContent = ag.active_title || 'Nenhum';
-    $('ag-active-name').textContent = ag.active_title || 'Nenhum';
-    const syncTxt = ag.synced ? 'SYNC' : (ag.infinite?.exists ? 'INFINITE' : 'VAZIO');
-    $('home-agent-sync').textContent = syncTxt;
-    $('home-agent-sync').className = 'tag ' + (ag.synced ? 'ok' : 'warn');
-    $('ag-sync-pill').textContent = syncTxt;
-    agentTarget = ag.target || 'both';
-    document.querySelectorAll('#ag-target-tabs button').forEach(b => {
-      b.setAttribute('aria-pressed', String(b.dataset.target === agentTarget));
-    });
-
-    $('tun-mode-badge').textContent = egress === 'infinite' ? 'Infinite IPv6' : egress === 'pool' ? 'Proxy Grátis' : egress === 'custom' ? 'Proxy' : 'Direto';
-    document.querySelectorAll('#egress-mode-tabs button').forEach(b => {
-      b.setAttribute('aria-pressed', String(b.dataset.egress === egress));
-    });
-    renderProxyPool(px);
-    $('egress-custom-box').hidden = egress !== 'custom';
-    $('sel-custom-type').value = cfg.custom_proxy_type || 'http';
-    $('inp-custom-proxy').value = cfg.custom_proxy_addr || '';
-    $('btn-tun-toggle').textContent = inf.tunnel_running ? 'Parar Túnel' : 'Iniciar Túnel';
-    $('btn-tun-toggle').classList.toggle('bad', Boolean(inf.tunnel_running));
-    $('btn-tun-toggle').classList.toggle('neon', !inf.tunnel_running);
-
-    const tunKvKey = `${inf.proxy_url}|${inf.endpoint}|${inf.exit_ip}|${inf.current_lane}|${inf.lanes_spent}|${inf.lanes_total}`;
-    if (tunKvKey !== lastTunKvKey) {
-      lastTunKvKey = tunKvKey;
-      $('tun-info-kv').innerHTML = `
-        <div class="kv"><small>Proxy</small><b>${esc(inf.proxy_url || 'OFF')}</b></div>
-        <div class="kv"><small>Endpoint</small><b>${esc(inf.endpoint || '—')}</b></div>
-        <div class="kv"><small>IPv6 Saída</small><b>${esc(inf.exit_ip || inf.current_lane || '—')}</b></div>
-        <div class="kv"><small>Usadas</small><b>${inf.lanes_spent || 0} / ${inf.lanes_total || 0}</b></div>
-      `;
-    }
-
-    $('oc-web-tag').textContent = inf.opencode_web_running ? `:${cfg.opencode_web_port || 4096}` : 'OFF';
-    $('oc-web-tag').className = 'tag ' + (inf.opencode_web_running ? 'ok' : '');
-    $('sel-oc-profile').value = cfg.opencode_profile || 'infinite';
-
-    $('gw-card-tag').textContent = gw.running ? `ON :${gw.port}` : 'OFF';
-    $('gw-card-tag').className = 'tag ' + (gw.running ? 'ok' : '');
-    $('btn-gw-toggle').textContent = gw.running ? 'Parar Gateway' : 'Iniciar Gateway';
-    const gwKvKey = `${gw.url}|${gw.proxy_url}|${gw.stats?.requests}|${gw.stats?.failovers}|${gw.stats?.last_model}`;
-    if (gwKvKey !== lastGwKvKey) {
-      lastGwKvKey = gwKvKey;
-      $('gw-info-kv').innerHTML = `
-        <div class="kv"><small>Endpoint</small><b>${esc(gw.url || '127.0.0.1:4199')}</b></div>
-        <div class="kv"><small>Saída</small><b>${esc(gw.proxy_url || 'direct')}</b></div>
-        <div class="kv"><small>Reqs / Failovers</small><b>${gw.stats?.requests || 0} / ${gw.stats?.failovers || 0}</b></div>
-        <div class="kv"><small>Modelo</small><b>${esc(gw.stats?.last_model || '—')}</b></div>
-      `;
-    }
-
-    applyTheme(cfg.ui_theme || 'amoled', false);
-    applyEvilUi(Boolean(cfg.evil_mode));
-    $('chk-ut-reduced').checked = Boolean(cfg.ultrat_reduced);
-    $('chk-ut-muted').checked = Boolean(cfg.ultrat_muted);
-    $('chk-auto-hop').checked = cfg.auto_hop_on_limit !== false;
-    try {
-      localStorage.setItem('openzaz.ultrat.reduced', cfg.ultrat_reduced ? '1' : '0');
-      localStorage.setItem('openzaz.ultrat.muted', cfg.ultrat_muted ? '1' : '0');
-    } catch {}
-
-    const qp = data.quick_paths || [];
-    const qpKey = JSON.stringify(qp);
-    if (qpKey !== lastQuickKey) {
-      lastQuickKey = qpKey;
-      $('scan-quick-chips').innerHTML = qp.map(p => `<button type="button" class="chip" data-sq="${esc(p.path)}">${esc(p.label)}</button>`).join('');
-      $('scan-quick-chips').querySelectorAll('[data-sq]').forEach(b => { b.onclick = () => { $('scan-path-input').value = b.dataset.sq; }; });
-    }
-
-    if (currentLogTab === 'events') {
-      const evKey = JSON.stringify(data.events || []);
-      if (evKey !== lastEventsKey) {
-        lastEventsKey = evKey;
-        renderEvents(data.events || []);
-      }
-    }
-
-    if (cfg.home_ascii_bg && cfg.home_ascii_bg !== 'none' && !asciiBgTheme) {
-      loadAsciiThemes().then(() => {
-        const f = asciiThemes.find(t => t.id === cfg.home_ascii_bg);
-        if (f) setHomeAsciiBg(f, false);
-      });
-    }
-  }
-
-  function renderEvents(events) {
-    $('home-console-box').textContent = events.length
-      ? events.map(e => `[${e.clock || '--:--'}] (${e.kind || 'sys'}) ${e.message || ''}`).join('\n')
-      : 'Sem eventos ainda.';
-  }
-
-  async function loadConsoleTab(kind) {
-    currentLogTab = kind;
-    document.querySelectorAll('#home-log-tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.log === kind)));
-    if (kind === 'events') return renderEvents(appState?.events || []);
-    $('home-console-box').textContent = 'Carregando…';
-    const res = await apiGet(`/api/logs?kind=${encodeURIComponent(kind)}`);
-    $('home-console-box').textContent = res.text || '(vazio)';
-  }
-
-  async function loadUsage(force = false) {
-    try {
-      const data = await apiGet(`/api/usage${force ? '?force=1' : ''}`);
-      if (!data.ok) return;
-      const t = data.totals || {};
-      const st = data.streak || {};
-      $('usg-total-hero').innerHTML = `${fmtNum(t.total)} <small>tokens</small>`;
-      $('usg-streak-pill').textContent = `${st.current || 0}d · best ${st.best || 0}d`;
-      $('usg-today').textContent = fmtNum(t.today_tokens);
-      $('usg-tps').textContent = t.avg_tps ? `${t.avg_tps}` : '—';
-      $('usg-cache').textContent = `${t.cache_hit_pct || 0}%`;
-      $('usg-sessions').textContent = fmtNum(t.sessions);
-      $('usg-books').textContent = `${t.books || 0} livros · ${st.active_days || 0}d ativos`;
-      $('usg-heatmap').innerHTML = (data.heatmap || []).map(d =>
-        `<div class="heat-cell" data-l="${d.level || 0}" title="${esc(d.date)}: ${fmtNum(d.tokens)}"></div>`
-      ).join('');
-      $('usg-models').innerHTML = (data.models || []).slice(0, 4).map(m => `
-        <div>
-          <div class="m-top"><span class="mono">${esc(m.id)}</span><strong>${fmtNum(m.total)} (${m.pct}%)</strong></div>
-          <div class="m-bar"><i style="width:${Math.max(4, m.pct)}%"></i></div>
-        </div>
-      `).join('');
+      const cfg = data.settings || {};
+      $('chk-wakelock').checked = Boolean(cfg.wakelock_enabled);
+      $('chk-light').checked = (document.documentElement.dataset.theme === 'light');
     } catch {}
   }
 
-  function renderProxyPool(px) {
-    if (!px) return;
-    $('px-count-tag').textContent = `${px.count || 0} ok`;
-    $('px-count-tag').className = 'tag ' + ((px.count || 0) > 0 ? 'ok' : '');
-    const job = px.job || {};
-    $('px-progress').hidden = !job.running && !job.message;
-    if (job.running) {
-      const pct = job.target ? Math.min(100, Math.round((job.approved / job.target) * 100)) : 20;
-      $('px-fill').style.width = `${Math.max(8, pct)}%`;
-      $('px-job-msg').textContent = `Testados ${job.tested}/${job.candidates || '…'} · Aprovados ${job.approved}/${job.target}`;
-      clearTimeout(pxPollTimer);
-      pxPollTimer = setTimeout(() => apiGet('/api/proxies').then(r => { renderProxyPool(r); if (!r.job?.running) refreshState(); }).catch(() => {}), 1000);
-    } else if (job.message) {
-      $('px-fill').style.width = '100%';
-      $('px-job-msg').textContent = job.message;
-    }
-
-    const key = JSON.stringify([px.index, (px.items || []).map(i => [i.addr, i.ms])]);
-    if (key === lastPxKey) return;
-    lastPxKey = key;
-    const activeAddr = px.active?.addr || '';
-    $('px-list').innerHTML = (px.items || []).map((it, idx) => `
-      <button type="button" class="lane-item ${it.addr === activeAddr ? 'cur' : ''}" data-px-addr="${esc(it.addr)}">
-        <span class="mono">#${idx} · ${esc(it.addr)}</span>
-        <span class="tag ${it.addr === activeAddr ? 'ok' : ''}">${it.addr === activeAddr ? `ATIVO · ${it.ms}ms` : `${it.ms}ms`}</span>
-      </button>
-    `).join('') || '<small class="muted">Toque em Buscar Proxies para testar e preencher o pool grátis.</small>';
-
-    $('px-list').querySelectorAll('[data-px-addr]').forEach(b => {
-      b.onclick = async () => {
-        const r = await apiPost('/api/proxies/select', { addr: b.dataset.pxAddr });
-        toast(r.ok ? r.message : r.error, !r.ok);
-        refreshState();
-      };
-    });
-  }
-
-  async function loadLanes() {
-    const res = await apiGet('/api/lanes');
-    if (!res.ok) return;
-    lanesData = res.lanes || [];
-    $('lanes-count-tag').textContent = `${lanesData.length - (res.spent || 0)}/${lanesData.length}`;
-    renderLanes();
-  }
-
-  function renderLanes() {
-    const q = ($('lanes-search').value || '').trim().toLowerCase();
-    const list = lanesData.filter(l => {
-      if (lanesFilter === 'free' && l.spent) return false;
-      if (lanesFilter === 'spent' && !l.spent) return false;
-      return !q || `${l.address} #${l.index}`.toLowerCase().includes(q);
-    }).slice(0, 80);
-    $('lanes-list').innerHTML = list.map(l => `
-      <button type="button" class="lane-item ${l.current ? 'cur' : ''} ${l.spent ? 'spent' : ''}" data-li="${l.index}">
-        <span class="mono">#${String(l.index).padStart(3, '0')} · ${esc(l.address)}</span>
-        <span class="tag ${l.current ? 'ok' : l.spent ? 'warn' : ''}">${l.current ? 'ATIVA' : l.ms ? `${l.ms}ms` : l.spent ? 'usada' : 'usar'}</span>
-      </button>
-    `).join('') || '<small class="muted">Nenhuma lane.</small>';
-    $('lanes-list').querySelectorAll('[data-li]').forEach(b => {
-      b.onclick = async () => {
-        const idx = Number(b.dataset.li);
-        toast(`Trocando lane #${idx}…`);
-        const r = await apiPost('/api/tunnel/hop', { index: idx, mark_spent: false, verify: true });
-        toast(r.ok ? r.message : r.error, !r.ok);
-        await refreshState();
-        await loadLanes();
-      };
-    });
-  }
-
-  async function startLaneTest(limit = 5) {
-    toast(`Testando ${limit} lanes…`);
-    const r = await apiPost('/api/lanes/test', { limit });
-    if (!r.ok) return toast(r.error, true);
-    $('lane-test-progress').hidden = false;
-    pollLaneTest();
-  }
-
-  function pollLaneTest() {
-    clearTimeout(laneTestPollTimer);
-    apiGet('/api/lanes/test').then(res => {
-      const j = res.job || {};
-      const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
-      $('lane-test-fill').style.width = `${pct}%`;
-      $('lane-test-label').textContent = j.running ? `Testando ${j.done}/${j.total}…` : (j.error || `${j.done}/${j.total} concluído.`);
-      $('lane-test-results').innerHTML = (j.results || []).map(r => `
-        <div class="mini-row"><span class="mono">#${r.index} · ${esc(r.address)}</span><span class="tag ${r.ok ? 'ok' : 'bad'}">${r.ok ? `${r.ms}ms` : 'falha'}</span></div>
-      `).join('');
-      if (j.running) laneTestPollTimer = setTimeout(pollLaneTest, 900);
-      else { refreshState(); loadLanes(); }
-    }).catch(() => {});
-  }
-
-  async function loadMarket(reset = false) {
-    if (reset) mkOffset = 0;
-    const q = encodeURIComponent($('mk-search').value || '');
-    const inst = mkKind === 'installed' ? '1' : '0';
-    const kp = mkKind === 'installed' ? 'all' : mkKind;
-    const res = await apiGet(`/api/market/catalog?kind=${kp}&installed=${inst}&q=${q}&offset=${mkOffset}&limit=50`);
-    if (!res.ok) return;
-    mkTotal = res.total || 0;
-    const c = res.counts || {};
-    $('mk-summary').textContent = `${c.skill || 0} skills · ${c.mcp || 0} MCPs · ${c.repo || 0} repos · ${c.installed || 0} instalados`;
-
-    const html = (res.items || []).map(it => {
-      const sel = mkCart.has(it.id);
-      return `
-        <article class="item">
-          <div class="row-between">
-            <div class="min0">
-              <span class="kicker">${esc(it.kind)} · ${esc(it.category)}</span>
-              <div class="item-title">${esc(it.name)}</div>
-            </div>
-            <span class="tag ${it.installed ? 'ok' : ''}">${it.installed ? 'OK' : it.kind.toUpperCase()}</span>
-          </div>
-          <p class="muted">${esc(it.description || it.repo || '')}</p>
-          <div class="row-between">
-            <small class="mono muted truncate">${esc(it.repo || '')}</small>
-            <div class="row-gap">
-              <button type="button" class="chip ${sel ? 'neon' : ''}" data-mkc="${esc(it.id)}">${sel ? '✓ Lote' : '+ Lote'}</button>
-              <button type="button" class="chip neon" data-mko="${esc(it.id)}">Abrir</button>
-            </div>
-          </div>
-        </article>
-      `;
-    }).join('');
-    if (reset) $('mk-list').innerHTML = html || '<p class="muted">Nada encontrado.</p>';
-    else $('mk-list').insertAdjacentHTML('beforeend', html);
-    mkOffset += (res.items || []).length;
-    $('mk-load-more').hidden = mkOffset >= mkTotal;
-
-    $('mk-list').querySelectorAll('[data-mkc]').forEach(b => {
-      b.onclick = () => {
-        const id = b.dataset.mkc;
-        mkCart.has(id) ? mkCart.delete(id) : mkCart.add(id);
-        b.classList.toggle('neon', mkCart.has(id));
-        b.textContent = mkCart.has(id) ? '✓ Lote' : '+ Lote';
-        updateCart();
-      };
-    });
-    $('mk-list').querySelectorAll('[data-mko]').forEach(b => { b.onclick = () => openMarketDetail(b.dataset.mko); });
-    updateCart();
-  }
-
-  function updateCart() {
-    $('mk-cart-bar').hidden = mkCart.size === 0;
-    $('mk-cart-count').textContent = `${mkCart.size} selecionado(s)`;
-  }
-
-  async function openMarketDetail(id) {
-    const res = await apiGet(`/api/market/detail?id=${encodeURIComponent(id)}`);
-    if (!res.ok) return toast(res.error, true);
-    const it = res.item;
-    $('dlg-mk-title').textContent = it.name;
-    $('dlg-mk-kind').textContent = `${(it.kind || '').toUpperCase()} · ${it.repo || ''}`;
-    $('dlg-mk-desc').textContent = it.description || it.notes || '';
-    const isMcp = it.kind === 'mcp';
-    $('dlg-mk-mcp').hidden = !isMcp;
-    $('dlg-mk-test').hidden = !isMcp;
-    $('dlg-mk-uninstall').hidden = !(it.kind === 'skill' && it.installed);
-
-    if (isMcp) {
-      $('dlg-mk-cmd').value = JSON.stringify(it.command || [], null, 2);
-      $('dlg-mk-env').value = JSON.stringify(it.environment || {}, null, 2);
-      $('dlg-mk-action').textContent = 'Salvar MCP';
-      $('dlg-mk-action').onclick = async () => {
-        try {
-          const r = await apiPost('/api/market/mcp/save', { id: it.id, command: JSON.parse($('dlg-mk-cmd').value || '[]'), environment: JSON.parse($('dlg-mk-env').value || '{}'), enabled: true });
-          toast(r.ok ? r.message : r.error, !r.ok);
-          if (r.ok) { $('dlg-market').close(); loadMarket(true); }
-        } catch (err) { toast('JSON inválido: ' + err.message, true); }
-      };
-      $('dlg-mk-test').onclick = async () => {
-        toast('Testando MCP…');
-        const r = await apiPost('/api/market/mcp/test', { id: it.id });
-        toast(r.ok ? r.message : r.error, !r.ok);
-      };
-    } else {
-      $('dlg-mk-action').textContent = it.installed ? 'Reinstalar' : 'Instalar';
-      $('dlg-mk-action').onclick = async () => { $('dlg-market').close(); await startMarketInstall([it.id]); };
-      $('dlg-mk-uninstall').onclick = async () => {
-        const r = await apiPost('/api/market/uninstall', { id: it.id });
-        toast(r.ok ? r.message : r.error, !r.ok);
-        $('dlg-market').close();
-        loadMarket(true);
-      };
-    }
-    $('dlg-market').showModal();
-  }
-
-  async function startMarketInstall(ids) {
-    const r = await apiPost('/api/market/install', { ids });
-    if (!r.ok) return toast(r.error, true);
-    mkCart.clear();
-    updateCart();
-    $('mk-job-card').hidden = false;
-    pollMarketJob();
-  }
-
-  function pollMarketJob() {
-    clearTimeout(mkPollTimer);
-    apiGet('/api/market/job').then(res => {
-      const j = res.job || {};
-      const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
-      $('mk-job-fill').style.width = `${pct}%`;
-      $('mk-job-title').textContent = j.running ? `Instalando ${j.done}/${j.total}` : 'Concluído';
-      $('mk-job-sub').textContent = j.running ? (j.current || '…') : `${j.done}/${j.total} itens`;
-      if (j.running) mkPollTimer = setTimeout(pollMarketJob, 700);
-      else { toast(`Instalados: ${j.done}/${j.total}`); loadMarket(true); setTimeout(() => { $('mk-job-card').hidden = true; }, 4000); }
-    }).catch(() => {});
-  }
-
-  async function loadAgents() {
-    const res = await apiGet('/api/agents/list');
-    if (!res.ok) return;
-    agentsCache = res.items || [];
-    renderAgents();
-  }
-
-  function renderAgents() {
-    const q = ($('ag-search').value || '').trim().toLowerCase();
-    const activeSlug = appState?.agents?.active_slug || '';
-    const list = agentsCache.filter(a => !q || `${a.title} ${a.author} ${(a.models || []).join(' ')}`.toLowerCase().includes(q));
-    $('ag-list').innerHTML = list.map(a => `
-      <article class="item">
-        <div class="row-between">
-          <div class="min0">
-            <span class="kicker">${esc(a.author || 'OpenZaz')} · ${(a.bytes / 1024).toFixed(1)}KB</span>
-            <div class="item-title">${esc(a.title)}</div>
-          </div>
-          ${a.slug === activeSlug ? '<span class="tag ok">ATIVO</span>' : a.custom ? '<span class="tag">CUSTOM</span>' : ''}
-        </div>
-        <div class="row-between">
-          <small class="muted truncate">${esc((a.models || []).slice(0, 3).join(', '))}</small>
-          <div class="row-gap">
-            <button type="button" class="chip" data-agv="${esc(a.slug)}">Ver</button>
-            <button type="button" class="chip neon" data-aga="${esc(a.slug)}">Aplicar</button>
-          </div>
-        </div>
-      </article>
-    `).join('') || '<p class="muted">Nenhum preset.</p>';
-    $('ag-list').querySelectorAll('[data-agv]').forEach(b => { b.onclick = () => openAgentModal(b.dataset.agv); });
-    $('ag-list').querySelectorAll('[data-aga]').forEach(b => { b.onclick = () => applyAgentSlug(b.dataset.aga); });
-  }
-
-  async function applyAgentSlug(slug) {
-    const r = await apiPost('/api/agents/apply', { slug, target: agentTarget, project_path: $('ag-project-path').value.trim() });
-    toast(r.ok ? r.message : r.error, !r.ok);
-    if (r.ok) { sayUt('AGENTS.md atualizado.', 'happy', 'upgrade'); await refreshState(); renderAgents(); }
-  }
-
-  async function openAgentModal(slug) {
-    const res = await apiGet(`/api/agents/detail?slug=${encodeURIComponent(slug)}`);
-    if (!res.ok) return toast(res.error, true);
-    const it = res.item;
-    $('dlg-ag-title').textContent = it.title;
-    $('dlg-ag-fields').hidden = true;
-    $('dlg-ag-body').value = it.body || '';
-    $('dlg-ag-delete').hidden = !it.custom;
-    $('dlg-ag-save').hidden = true;
-    $('dlg-ag-apply').hidden = false;
-    $('dlg-ag-apply').textContent = 'Aplicar';
-    $('dlg-ag-apply').onclick = async () => {
-      const r = await apiPost('/api/agents/apply', { slug: it.slug, title: it.title, body: $('dlg-ag-body').value, target: agentTarget, project_path: $('ag-project-path').value.trim() });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok) { $('dlg-agent').close(); await refreshState(); renderAgents(); }
-    };
-    $('dlg-ag-delete').onclick = async () => {
-      const r = await apiPost('/api/agents/custom/delete', { slug: it.slug });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok) { $('dlg-agent').close(); await loadAgents(); }
-    };
-    $('dlg-agent').showModal();
-  }
-
-  function openNewPresetModal(prefill = '') {
-    $('dlg-ag-title').textContent = 'Novo Preset';
-    $('dlg-ag-fields').hidden = false;
-    $('dlg-ag-name').value = '';
-    $('dlg-ag-models').value = 'todos os modelos';
-    $('dlg-ag-body').value = prefill;
-    $('dlg-ag-delete').hidden = true;
-    $('dlg-ag-apply').hidden = true;
-    $('dlg-ag-save').hidden = false;
-    $('dlg-ag-save').onclick = async () => {
-      const r = await apiPost('/api/agents/custom/save', { title: $('dlg-ag-name').value, models: $('dlg-ag-models').value, body: $('dlg-ag-body').value });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok) { $('dlg-agent').close(); await loadAgents(); }
-    };
-    $('dlg-agent').showModal();
-  }
-
-  async function viewLiveAgentsMd(which) {
-    const res = await apiGet(`/api/agents/current?which=${which}`);
-    if (!res.ok) return toast(res.error, true);
-    $('dlg-ag-title').textContent = which === 'infinite' ? 'Infinite · AGENTS.md' : 'OpenCode · AGENTS.md';
-    $('dlg-ag-fields').hidden = true;
-    $('dlg-ag-body').value = res.text || '';
-    $('dlg-ag-delete').hidden = true;
-    $('dlg-ag-save').hidden = true;
-    $('dlg-ag-apply').hidden = false;
-    $('dlg-ag-apply').textContent = 'Salvar';
-    $('dlg-ag-apply').onclick = async () => {
-      const r = await apiPost('/api/agents/apply', { title: 'Manual', body: $('dlg-ag-body').value, target: which });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok) { $('dlg-agent').close(); refreshState(); }
-    };
-    $('dlg-agent').showModal();
-  }
-
-  function renderCollections() {
-    $('sources-list').innerHTML = SOURCES.map(s => `
-      <article class="item"><div class="row-between"><div class="item-title">[${esc(s.tag)}] ${esc(s.name)}</div><button type="button" class="chip neon" data-ext="${esc(s.url)}">Abrir ↗</button></div></article>
-    `).join('');
-
-    const renderOff = (q = '') => {
-      const nq = q.trim().toLowerCase();
-      const rows = OFFSETS.filter(o => !nq || `${o.name} ${o.engine} ${o.build}`.toLowerCase().includes(nq));
-      $('offsets-list').innerHTML = rows.map((o, i) => `
-        <article class="item"><div class="row-between"><div><span class="kicker">${esc(o.engine)} · ${esc(o.build)}</span><div class="item-title">${esc(o.name)}</div></div><button type="button" class="chip neon" data-oi="${i}">${o.dump ? 'Dump' : 'Abrir ↗'}</button></div></article>
-      `).join('');
-      $('offsets-list').querySelectorAll('[data-oi]').forEach(b => {
-        b.onclick = () => {
-          const item = rows[Number(b.dataset.oi)];
-          if (item.dump) { $('dlg-dp-title').textContent = item.name; $('dlg-dp-body').value = item.dump; $('dlg-dump').showModal(); }
-          else openExternal(item.url);
-        };
-      });
-    };
-    $('off-search').oninput = e => renderOff(e.target.value);
-    renderOff();
-
-    $('imgui-list').innerHTML = IMGUI_ITEMS.map((m, i) => `
-      <article class="im-card"><img src="${esc(m.img)}" alt="${esc(m.name)}" loading="lazy" data-iz="${i}"><div class="im-body"><strong>${esc(m.name)}</strong><small>${esc(m.credit)}</small><button type="button" class="chip neon" data-ext="${esc(m.url)}" style="margin-top:4px">Baixar ↗</button></div></article>
-    `).join('');
-    $('imgui-list').querySelectorAll('[data-iz]').forEach(img => {
-      img.onclick = () => {
-        const m = IMGUI_ITEMS[Number(img.dataset.iz)];
-        $('dlg-im-title').textContent = m.name;
-        $('dlg-im-credit').textContent = m.credit;
-        $('dlg-im-img').src = m.img;
-        $('dlg-im-dl').onclick = () => openExternal(m.url);
-        $('dlg-imgui').showModal();
-      };
-    });
-
-    $('sites-list').innerHTML = SITES.map(s => `
-      <article class="item"><div class="row-between"><div><div class="item-title">${esc(s.name)}</div><p class="muted">${esc(s.sub)}</p></div><button type="button" class="chip neon" data-ext="${esc(s.url)}">Abrir ↗</button></div></article>
-    `).join('');
-  }
-
-  async function runScanner() {
-    const p = $('scan-path-input').value.trim();
-    if (!p) return toast('Informe um caminho.', true);
-    toast('Analisando…');
-    const r = await apiPost('/api/scanner/scan', { path: p });
-    if (!r.ok) return toast(r.error, true);
-    $('scan-result-card').hidden = false;
-    $('scan-res-kind').textContent = `${(r.kind || '').toUpperCase()} · ${r.files_scanned} arq · ${r.elapsed_ms}ms`;
-    $('scan-res-title').textContent = r.verdict_label;
-    const sc = $('scan-res-score');
-    sc.textContent = `${r.score}/100`;
-    sc.className = 'score-pill ' + (r.verdict === 'danger' ? 'bad' : r.verdict === 'clean' ? '' : 'warn');
-    const c = r.counts || {};
-    $('scan-res-meta').textContent = `Crítico ${c.critical || 0} · Alto ${c.high || 0} · Médio ${c.medium || 0} · Info ${c.info || 0}`;
-    if (r.sha256) {
-      $('scan-hash-row').hidden = false;
-      $('scan-sha256').textContent = r.sha256;
-      $('btn-scan-copy-hash').onclick = () => copyText(r.sha256);
-      $('btn-scan-vt').onclick = () => openExternal(`https://www.virustotal.com/gui/file/${r.sha256}`);
-    } else $('scan-hash-row').hidden = true;
-    $('scan-findings').innerHTML = (r.findings || []).map(f => `
-      <article class="item"><div class="row-between"><div class="item-title">${esc(f.title)}</div><span class="tag ${f.severity === 'critical' ? 'bad' : f.severity === 'high' ? 'warn' : ''}">${esc(f.severity)}</span></div><small class="mono muted">${esc(f.file)}${f.line ? ':' + f.line : ''}</small><code class="hash-line mono">${esc(f.snippet || '')}</code></article>
-    `).join('') || '<p class="muted">Nenhum indicador suspeito.</p>';
-  }
-
-  async function checkPromptsHealth() {
-    const r = await apiGet('/api/prompts/health');
-    $('pr-status-tag').textContent = r.online ? `ON (${r.model || 'ok'})` : 'OFF';
-    $('pr-status-tag').className = 'tag ' + (r.online ? 'ok' : 'bad');
-  }
-
-  async function startPromptLab() {
-    const prompt = $('pr-input').value.trim();
-    if (!prompt) return toast('Digite um prompt.', true);
-    const r = await apiPost('/api/prompts/start', { prompt, target: $('pr-target').value, lang: $('pr-lang').value });
-    if (!r.ok) return toast(r.error, true);
-    prJobId = r.job_id;
-    $('pr-out-card').hidden = false;
-    $('btn-pr-abort').hidden = false;
-    $('pr-output').textContent = 'Gerando…';
-    pollPrompt();
-  }
-
-  function pollPrompt() {
-    clearTimeout(prPollTimer);
-    if (!prJobId) return;
-    apiGet(`/api/prompts/poll?job_id=${encodeURIComponent(prJobId)}`).then(r => {
-      if (!r.ok) return;
-      $('pr-phase-label').textContent = r.phase || '…';
-      if (r.text) $('pr-output').textContent = r.text;
-      if (r.error) $('pr-output').textContent = 'Erro: ' + r.error;
-      if (!r.done) prPollTimer = setTimeout(pollPrompt, 700);
-      else $('btn-pr-abort').hidden = true;
-    }).catch(() => {});
-  }
-
-  async function loadBackups() {
-    const r = await apiGet('/api/backups');
-    if (!r.ok) return;
-    $('backups-list').innerHTML = (r.items || []).map(b => `
-      <article class="item"><div class="row-between"><div class="min0"><span class="kicker">${esc(b.created_label)} · ${(b.bytes / 1024).toFixed(1)}KB</span><div class="item-title">${esc(b.name)}</div></div><button type="button" class="chip neon" data-bkr="${esc(b.id)}">Reverter</button></div><small class="mono muted truncate">${esc(b.target)}</small></article>
-    `).join('') || '<p class="muted">Sem backups.</p>';
-    $('backups-list').querySelectorAll('[data-bkr]').forEach(b => {
-      b.onclick = async () => {
-        const res = await apiPost('/api/backups/restore', { id: b.dataset.bkr });
-        toast(res.ok ? res.message : res.error, !res.ok);
-        if (res.ok) { await refreshState(); await loadBackups(); }
-      };
-    });
-  }
-
-  async function loadAsciiThemes() {
-    if (asciiThemes.length) return asciiThemes;
-    const r = await apiGet('/api/ascii/themes');
-    asciiThemes = r.themes || [];
-    return asciiThemes;
-  }
-
-  async function initAsciiStudio() {
-    await loadAsciiThemes();
-    if (!asciiPreviewTheme && asciiThemes.length) asciiPreviewTheme = asciiThemes.find(t => t.id === 'aurora') || asciiThemes[0];
-    const drawList = (q = '') => {
-      const nq = q.trim().toLowerCase();
-      const rows = asciiThemes.filter(t => !nq || `${t.name} ${t.id}`.toLowerCase().includes(nq));
-      $('ascii-grid').innerHTML = rows.map(t => `<button type="button" class="ascii-chip ${asciiPreviewTheme?.id === t.id ? 'active' : ''}" data-asc="${esc(t.id)}">${esc(t.name)}</button>`).join('');
-      $('ascii-grid').querySelectorAll('[data-asc]').forEach(b => {
-        b.onclick = () => {
-          asciiPreviewTheme = asciiThemes.find(x => x.id === b.dataset.asc) || asciiPreviewTheme;
-          $('ascii-active-label').textContent = asciiPreviewTheme.name;
-          drawList($('ascii-search').value);
-        };
-      });
-    };
-    $('ascii-search').oninput = e => drawList(e.target.value);
-    if (asciiPreviewTheme) $('ascii-active-label').textContent = asciiPreviewTheme.name;
-    drawList();
-    ensureAsciiLoop();
-  }
-
-  function setHomeAsciiBg(themeObj, persist = true) {
-    asciiBgTheme = themeObj;
-    $('bg-ascii-canvas').classList.toggle('on', Boolean(themeObj));
-    if (persist) apiPost('/api/settings', { home_ascii_bg: themeObj ? themeObj.id : 'none', home_ascii_glyphs: $('ascii-glyphs').value, home_ascii_scale: $('ascii-scale').value }).catch(() => {});
-    if (themeObj) ensureAsciiLoop();
-  }
-
-  function ensureAsciiLoop() {
-    if (asciiRaf) return;
-    let last = 0;
-    const step = now => {
-      asciiRaf = requestAnimationFrame(step);
-      if (document.hidden || now - last < 75 || typeof window.drawAsciiScene !== 'function') return;
-      last = now;
-      const secs = now / 1000;
-      const fx = { glyphs: $('ascii-glyphs')?.value || 'ascii', scale: $('ascii-scale')?.value || 'normal' };
-      const p = document.querySelector('[data-sub="ascii"]');
-      if (p && !p.hidden && asciiPreviewTheme) {
-        const c = $('ascii-preview-canvas');
-        window.drawAsciiScene(c.getContext('2d'), c.width, c.height, asciiPreviewTheme, secs, 0.92, null, fx);
-      }
-      if (asciiBgTheme) {
-        const bg = $('bg-ascii-canvas');
-        const w = Math.min(window.innerWidth, 680), h = window.innerHeight;
-        if (bg.width !== w || bg.height !== h) { bg.width = w; bg.height = h; }
-        window.drawAsciiScene(bg.getContext('2d'), bg.width, bg.height, asciiBgTheme, secs, 0.25, null, fx);
-      }
-    };
-    asciiRaf = requestAnimationFrame(step);
+  function autoResize(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 128) + 'px';
   }
 
   function bind() {
-    document.querySelectorAll('.dock button').forEach(b => { b.onclick = () => switchTab(b.dataset.nav); });
-    document.querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => switchTab(b.dataset.jump); });
-    document.querySelectorAll('[data-subview]').forEach(b => { b.onclick = () => openSubView(b.dataset.subview); });
-    document.querySelectorAll('[data-open-sub]').forEach(b => { b.onclick = () => openSubView(b.dataset.openSub); });
-    $('btn-sub-back').onclick = closeSubView;
-    document.querySelectorAll('[data-close-dlg]').forEach(b => { b.onclick = () => $(b.dataset.closeDlg)?.close(); });
-    document.addEventListener('click', e => {
-      const t = e.target.closest('[data-ext]');
-      if (t) { e.preventDefault(); openExternal(t.dataset.ext); }
+    document.querySelectorAll('[data-close]').forEach(b => {
+      b.onclick = () => $(b.dataset.close)?.close();
     });
 
-    $('btn-global-refresh').onclick = async () => { toast('Atualizando…'); await Promise.all([refreshState(), loadUsage(true)]); };
-    $('btn-theme-cycle').onclick = () => {
-      const order = ['amoled', 'stealth', 'light'];
-      const cur = document.documentElement.dataset.theme || 'amoled';
-      applyTheme(order[(order.indexOf(cur) + 1) % order.length], true);
+    $('btn-tools').onclick = () => setView(st.view === 'tools' ? 'chat' : 'tools');
+    $('btn-back-chat').onclick = () => setView('chat');
+    $('btn-guide').onclick = () => $('dlg-guide').showModal();
+    $('btn-reopen-guide').onclick = () => $('dlg-guide').showModal();
+    $('btn-guide-ok').onclick = () => {
+      try { localStorage.setItem('openzaz.onboarded', '1'); } catch {}
+      $('dlg-guide').close();
     };
-    document.querySelectorAll('[data-theme-pick]').forEach(b => { b.onclick = () => applyTheme(b.dataset.themePick, true); });
 
-    document.querySelectorAll('#mode-switch button').forEach(b => {
-      b.onclick = async () => {
-        const m = b.dataset.complexity;
-        await apiPost('/api/settings', { complexity: m });
-        if (m === 'complex' && !appState?.gateway?.running) await apiPost('/api/gateway/start');
-        toast(`Modo ${m} ativo.`);
-        refreshState();
-      };
+    $('btn-sessions').onclick = async () => {
+      const sr = await apiGet('/api/chat/sessions').catch(() => null);
+      if (sr?.ok) st.sessions = sr.sessions || [];
+      renderSessionsDialog();
+      $('dlg-sessions').showModal();
+    };
+    $('btn-new-chat').onclick = () => { setView('chat'); newSession(); };
+    $('btn-dlg-new').onclick = () => { $('dlg-sessions').close(); setView('chat'); newSession(); };
+
+    const ta = $('chat-input');
+    ta.addEventListener('input', () => autoResize(ta));
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 720) { e.preventDefault(); sendMessage(); }
+    });
+    ta.addEventListener('paste', e => {
+      const files = Array.from(e.clipboardData?.files || []).filter(f => f.type.startsWith('image/'));
+      if (files.length) { e.preventDefault(); addImages(files); }
     });
 
-    $('qt-opencode').onclick = async () => {
-      if (appState && appState.infinite && !appState.infinite.opencode_installed) {
-        toast('Baixando e instalando OpenCode v2.4.5…');
-        const ir = await apiPost('/api/opencode/install');
-        toast(ir.message || ir.error, !ir.ok);
-        refreshState();
-        return;
+    $('btn-img').onclick = () => $('img-input').click();
+    $('img-input').onchange = () => {
+      if ($('img-input').files?.length) { addImages($('img-input').files); $('img-input').value = ''; }
+    };
+    $('btn-send').onclick = sendMessage;
+    $('btn-stop').onclick = stopRun;
+
+    $('sel-model').onchange = async () => {
+      try { localStorage.setItem('openzaz.model', $('sel-model').value); } catch {}
+      renderThinkPicker(null);
+      if (st.activeSessionId) {
+        const r = await apiPost('/api/chat/model', { session_id: st.activeSessionId, model: selectedModelObj() });
+        if (r.ok) toast('Modelo atualizado.');
       }
-      switchTab('chat', true);
-      window.openzazChat?.open();
     };
-    $('qt-tunnel').onclick = async () => {
-      const on = Boolean(appState?.infinite?.tunnel_running);
-      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
-      const r = await apiPost(on ? '/api/tunnel/stop' : '/api/tunnel/start');
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok && !on) sayUt('Túnel Route64 ativo.', 'success', 'upgrade');
-      refreshState();
+    $('sel-think').onchange = async () => {
+      const v = $('sel-think').value;
+      $('sel-think').dataset.active = v ? '1' : '0';
+      try { localStorage.setItem('openzaz.variant', v); } catch {}
+      if (st.activeSessionId) {
+        const r = await apiPost('/api/chat/model', { session_id: st.activeSessionId, model: selectedModelObj() });
+        if (r.ok) toast(`Pensamento: ${VARIANT_LABELS[v] || v}`);
+      }
     };
-    $('qt-hop').onclick = async () => {
-      toast('Rotacionando IPv6…');
-      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
-      const r = await apiPost('/api/tunnel/hop', { mark_spent: true, verify: true });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      if (r.ok) sayUt('Nova lane IPv6 pronta.', 'success', 'upgrade');
-      refreshState();
+    $('sel-agent').onchange = async () => {
+      if (st.activeSessionId) {
+        const r = await apiPost('/api/chat/agent', { session_id: st.activeSessionId, agent: $('sel-agent').value });
+        if (r.ok) toast(`Modo: ${$('sel-agent').value}`);
+      }
     };
-    $('qt-gateway').onclick = async () => {
-      const on = Boolean(appState?.gateway?.running);
-      try { if (typeof ultrat !== 'undefined' && ultrat.setState) ultrat.setState('EXECUTING'); } catch {}
-      const r = await apiPost(on ? '/api/gateway/stop' : '/api/gateway/start');
-      toast(r.ok ? r.message : r.error, !r.ok);
-      refreshState();
-    };
-    if ($('btn-home-new-chat')) {
-      $('btn-home-new-chat').onclick = () => {
-        switchTab('chat', true);
-        window.openzazChat?.newChat();
-      };
-    }
 
-    $('btn-px-harvest').onclick = async () => {
-      toast('Buscando e testando proxies em opencode.ai…');
-      const r = await apiPost('/api/proxies/harvest', { region: 'all', target: 15, max_ms: 4000 });
-      if (r.ok) {
-        await apiPost('/api/settings', { egress_mode: 'pool' });
-        refreshState();
-      } else toast(r.error, true);
+    /* Optional ADB Handlers */
+    $('chk-adb-enable').onchange = async e => {
+      const r = await apiPost('/api/adb/toggle', { enabled: e.target.checked });
+      renderAdb(r);
     };
-    $('btn-px-harvest-br').onclick = async () => {
-      toast('Buscando proxies BR…');
-      const r = await apiPost('/api/proxies/harvest', { region: 'br', target: 12, max_ms: 4000 });
-      if (r.ok) {
-        await apiPost('/api/settings', { egress_mode: 'pool' });
-        refreshState();
-      } else toast(r.error, true);
+    $('btn-adb-install').onclick = async () => {
+      toast('Instalando android-tools (ADB)…');
+      const r = await apiPost('/api/adb/install');
+      toast(r.message || r.error, !r.ok);
+      refreshSystemState();
     };
-    $('btn-px-rotate').onclick = async () => {
+    $('btn-adb-pair').onclick = async () => {
+      toast('Pareando ADB…');
+      const r = await apiPost('/api/adb/pair', {
+        addr: $('inp-adb-pair-addr').value.trim(),
+        code: $('inp-adb-pair-code').value.trim(),
+      });
+      toast(r.message || r.error, !r.ok);
+      if (r.ok) $('inp-adb-pair-code').value = '';
+    };
+    $('btn-adb-connect').onclick = async () => {
+      toast('Conectando ADB…');
+      const r = await apiPost('/api/adb/connect', { addr: $('inp-adb-conn-addr').value.trim() });
+      toast(r.message || r.error, !r.ok);
+      refreshSystemState();
+    };
+    $('btn-adb-disconnect').onclick = async () => {
+      const r = await apiPost('/api/adb/disconnect', {});
+      toast(r.message || 'Desconectado.');
+      $('adb-action-out').hidden = true;
+      refreshSystemState();
+    };
+    $('btn-adb-info').onclick = async () => {
+      const r = await apiPost('/api/adb/action', { action: 'device_info' });
+      const out = $('adb-action-out');
+      out.hidden = false;
+      out.textContent = r.output || r.error || r.message || '';
+    };
+    $('btn-adb-phantom').onclick = async () => {
+      const r = await apiPost('/api/adb/action', { action: 'fix_phantom' });
+      const out = $('adb-action-out');
+      out.hidden = false;
+      out.textContent = r.output || r.error || r.message || '';
+      toast(r.ok ? 'Proteção contra encerramento aplicada!' : (r.error || 'Erro'), !r.ok);
+    };
+
+    /* OpenCode, Proxy & Simple Prefs */
+    $('btn-oc-reconnect').onclick = async () => { toast('Reconectando OpenCode…'); await connectOpenCode(); refreshSystemState(); };
+    $('btn-oc-install').onclick = async () => {
+      toast('Instalando OpenCode ARM64…');
+      const r = await apiPost('/api/opencode/install');
+      toast(r.message || r.error, !r.ok);
+      refreshSystemState();
+    };
+    $('btn-px-find').onclick = async () => {
+      toast('Buscando proxies grátis…');
+      const r = await apiPost('/api/proxies/harvest', { region: 'all', target: 10, max_ms: 4000 });
+      if (r.ok) { await apiPost('/api/settings', { egress_mode: 'pool' }); refreshSystemState(); }
+      else toast(r.error, true);
+    };
+    $('btn-px-rot').onclick = async () => {
       const r = await apiPost('/api/proxies/rotate', { mark_fail: false });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      refreshState();
+      toast(r.message || r.error, !r.ok);
+      refreshSystemState();
     };
-    $('btn-px-stop').onclick = async () => {
-      if (appState?.proxies?.job?.running) {
-        const r = await apiPost('/api/proxies/stop');
-        toast(r.message);
-      } else {
-        const r = await apiPost('/api/proxies/clear');
-        toast(r.message);
-      }
-      refreshState();
+    $('chk-wakelock').onchange = async e => {
+      const r = await apiPost('/api/wakelock', { enabled: e.target.checked });
+      toast(r.message || r.error, !r.ok);
     };
-
-    $('btn-copy-lane').onclick = () => copyText($('home-lane-ip').textContent || '');
-    $('btn-home-test5').onclick = () => { switchTab('tunnel'); startLaneTest(5); };
-    $('btn-home-wakelock').onclick = async () => {
-      const r = await apiPost('/api/wakelock', { enabled: !Boolean(appState?.settings?.wakelock_enabled) });
-      toast(r.ok ? r.message : r.error, !r.ok);
-      refreshState();
+    $('chk-light').onchange = e => {
+      const t = e.target.checked ? 'light' : 'dark';
+      document.documentElement.dataset.theme = t;
+      try { localStorage.setItem('openzaz.theme', t); } catch {}
     };
-    $('btn-home-view-agent').onclick = () => viewLiveAgentsMd('infinite');
-
-    document.querySelectorAll('#home-log-tabs button').forEach(b => { b.onclick = () => loadConsoleTab(b.dataset.log); });
-    $('btn-copy-console').onclick = () => copyText($('home-console-box').textContent);
-
-    document.querySelectorAll('#egress-mode-tabs button').forEach(b => {
-      b.onclick = async () => { await apiPost('/api/settings', { egress_mode: b.dataset.egress }); refreshState(); };
-    });
-    $('btn-save-custom-proxy').onclick = async () => {
-      await apiPost('/api/settings', { egress_mode: 'custom', custom_proxy_type: $('sel-custom-type').value, custom_proxy_addr: $('inp-custom-proxy').value.trim() });
-      toast('Proxy salvo.');
-      refreshState();
-    };
-    $('btn-tun-toggle').onclick = () => $('qt-tunnel').click();
-    $('btn-tun-hop').onclick = () => $('qt-hop').click();
-    $('btn-tun-probe').onclick = async () => {
-      toast('Testando saída…');
-      const r = await apiPost('/api/tunnel/probe');
-      toast(r.ok ? `${r.ip} (${r.ms}ms)` : r.error, !r.ok);
-      refreshState();
-    };
-    $('btn-tun-reset').onclick = async () => {
-      const r = await apiPost('/api/tunnel/reset-spent');
-      toast(r.ok ? r.message : r.error, !r.ok);
-      await refreshState();
-      await loadLanes();
-    };
-    $('btn-test-lanes-5').onclick = () => startLaneTest(5);
-    $('btn-run-doctor').onclick = async () => {
-      const r = await apiGet('/api/doctor');
-      $('doctor-results').innerHTML = (r.checks || []).map(c => `<div class="mini-row"><span>${c.ok ? '✓' : '✗'} ${esc(c.name)}</span><small class="mono muted">${esc(c.detail)}</small></div>`).join('');
-    };
-
-    $('sel-oc-profile').onchange = () => apiPost('/api/settings', { opencode_profile: $('sel-oc-profile').value });
-    $('btn-oc-start').onclick = () => $('qt-opencode').click();
-    $('btn-oc-stop').onclick = async () => { const r = await apiPost('/api/opencode/stop'); toast(r.message); refreshState(); };
-    $('btn-oc-copy-inf').onclick = () => copyText('infinite-termux');
-    $('btn-oc-models').onclick = async () => {
-      const box = $('oc-models-box'); box.hidden = false; box.textContent = 'Carregando…';
-      const r = await apiGet('/api/models');
-      box.textContent = r.ok ? (r.models || []).join('\n') || '(vazio)' : r.error;
-    };
-
-    $('btn-gw-toggle').onclick = () => $('qt-gateway').click();
-    $('btn-gw-test').onclick = async () => { const r = await apiPost('/api/gateway/test'); toast(r.ok ? r.message : r.error, !r.ok); };
-
-    $('lanes-search').oninput = renderLanes;
-    document.querySelectorAll('#lanes-filter-tabs button').forEach(b => {
-      b.onclick = () => {
-        lanesFilter = b.dataset.lf;
-        document.querySelectorAll('#lanes-filter-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-        renderLanes();
-      };
-    });
-
-    let mkDeb = 0;
-    $('mk-search').oninput = () => { clearTimeout(mkDeb); mkDeb = setTimeout(() => loadMarket(true), 220); };
-    document.querySelectorAll('#mk-kind-tabs button').forEach(b => {
-      b.onclick = () => {
-        mkKind = b.dataset.mk;
-        document.querySelectorAll('#mk-kind-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-        loadMarket(true);
-      };
-    });
-    $('mk-load-more').onclick = () => loadMarket(false);
-    $('mk-cart-clear').onclick = () => { mkCart.clear(); updateCart(); loadMarket(true); };
-    $('mk-cart-install').onclick = () => startMarketInstall(Array.from(mkCart));
-    $('mk-job-cancel').onclick = () => apiPost('/api/market/cancel');
-
-    $('ag-search').oninput = renderAgents;
-    $('btn-new-preset').onclick = () => openNewPresetModal();
-    $('btn-ag-view-inf').onclick = () => viewLiveAgentsMd('infinite');
-    $('btn-ag-view-oc').onclick = () => viewLiveAgentsMd('opencode');
-    document.querySelectorAll('#ag-target-tabs button').forEach(b => {
-      b.onclick = () => {
-        agentTarget = b.dataset.target;
-        document.querySelectorAll('#ag-target-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-        $('ag-project-wrap').hidden = agentTarget !== 'project';
-      };
-    });
-    $('dlg-ag-copy').onclick = () => copyText($('dlg-ag-body').value);
-    $('dlg-dp-copy').onclick = () => copyText($('dlg-dp-body').value);
-
-    $('chk-evil-toggle').onchange = async e => {
-      if (e.target.checked) { e.target.checked = false; $('inp-evil-pass').value = ''; $('dlg-evil').showModal(); }
-      else { await apiPost('/api/settings', { evil_mode: false }); applyEvilUi(false); toast('Overclock desativado.'); }
-    };
-    $('btn-evil-confirm').onclick = async () => {
-      if ($('inp-evil-pass').value.trim() !== '1234') return toast('Código inválido.', true);
-      $('dlg-evil').close();
-      await apiPost('/api/settings', { evil_mode: true });
-      applyEvilUi(true);
-      sayUt('Overclock Ultra-T ativado.', 'happy', 'upgrade');
-      refreshState();
-    };
-
-    $('btn-scan-run').onclick = runScanner;
-    $('btn-pr-send').onclick = startPromptLab;
-    $('btn-pr-abort').onclick = () => apiPost('/api/prompts/abort', { job_id: prJobId });
-    $('btn-pr-copy').onclick = () => copyText($('pr-output').textContent);
-    $('btn-pr-save').onclick = () => openNewPresetModal($('pr-output').textContent);
-    $('btn-bk-prune').onclick = async () => { const r = await apiPost('/api/backups/prune', { keep: 15 }); toast(`${r.removed || 0} removidos.`); loadBackups(); };
-    $('btn-ascii-apply-bg').onclick = () => { if (asciiPreviewTheme) { setHomeAsciiBg(asciiPreviewTheme, true); toast(`Fundo: ${asciiPreviewTheme.name}`); } };
-    $('btn-ascii-off').onclick = () => { setHomeAsciiBg(null, true); toast('Fundo desligado.'); };
-
-    $('chk-ut-reduced').onchange = e => apiPost('/api/settings', { ultrat_reduced: e.target.checked }).then(refreshState);
-    $('chk-ut-muted').onchange = e => apiPost('/api/settings', { ultrat_muted: e.target.checked }).then(refreshState);
-    $('chk-auto-hop').onchange = e => apiPost('/api/settings', { auto_hop_on_limit: e.target.checked });
-    $('chk-wakelock').onchange = e => apiPost('/api/wakelock', { enabled: e.target.checked }).then(r => { toast(r.ok ? r.message : r.error, !r.ok); refreshState(); });
   }
 
   async function boot() {
-    renderCollections();
     bind();
-    await Promise.all([refreshState(), loadUsage(false), loadHomeSessions()]);
-    setTimeout(() => sayUt('Ultra-T integrado. Pronto, Zaz.', 'ready', 'chirp'), 450);
-    setInterval(() => {
-      if (!document.hidden) {
-        refreshState();
-        if (currentTab === 'home') loadHomeSessions();
+    await connectOpenCode();
+    try {
+      if (!localStorage.getItem('openzaz.onboarded')) {
+        $('dlg-guide').showModal();
       }
-    }, 12000);
+    } catch {}
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
