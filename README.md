@@ -33,7 +33,7 @@ O `install.sh` instala Python, curl e o OpenCode ARM64 automaticamente se faltar
 - 💬 **Chat:** conversa direto com o OpenCode local com seletor de modelo, nível de pensamento (`Default`, `Mínimo`, `Baixo`, `Médio`, `Alto`, `Máximo`), modo `Build/Plan`, streaming ao vivo, histórico de conversas e envio de imagens (`+`).
 - 📡 **Rede:** modo direto, pool de proxies grátis testados contra `opencode.ai` (com cooldown de proxies queimados), proxy HTTP/SOCKS5 próprio, Gateway OpenAI local (`:4199`) com streaming + detecção de limite `403`/`429` e **LimitGuard** com rotação automática e retomada da sessão.
 - 📦 **Market:** instalação de skills, servidores MCP e repositórios offline em 1 toque.
-- ☰ **Mais:** 64 presets de `AGENTS.md` com backup automático, Scanner offline, Prompt Lab, configurações e **ADB Pair (opcional)**.
+- ☰ **Mais:** 64 presets de `AGENTS.md` com backup automático, configurações e **ADB Pair (opcional)**.
 - ❓ **Guia rápido:** aparece automaticamente na primeira abertura (e pode ser reaberto a qualquer momento no botão `?`).
 
 ### 3. Opcional: Controle do celular via ADB Pair (`adb pair`)

@@ -14,11 +14,8 @@ from typing import Any
 from . import APP_NAME, AUTHOR, DEFAULT_HOST, DEFAULT_PORT, VERSION
 from . import agents as agents_mod
 from . import backups as backups_mod
-from . import prompts as prompts_mod
-from . import scanner as scanner_mod
 from . import usage as usage_mod
 from .adb_bridge import AdbBridge
-from .ascii_themes import ASCII_THEMES
 from .gateway import ComplexGateway
 from .infinite_bridge import InfiniteBridge
 from .limit_guard import LimitGuard
@@ -33,7 +30,6 @@ from .paths import (
     UI_DIR,
     ensure_app_dirs,
     load_settings,
-    quick_scan_paths,
     recent_events,
     record_event,
     save_settings,
@@ -71,7 +67,6 @@ class AppController:
             "guard": self.guard.status(),
             "agents": agents_mod.status(),
             "events": recent_events(25),
-            "quick_paths": quick_scan_paths(),
         }
 
     def logs(self, kind: str) -> dict[str, Any]:
@@ -222,12 +217,6 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(agents_mod.read_current_agent(q1("which", "infinite")))
                 elif path == "/api/backups":
                     self._send_json(backups_mod.list_backups())
-                elif path == "/api/ascii/themes":
-                    self._send_json({"ok": True, "themes": ASCII_THEMES})
-                elif path == "/api/prompts/health":
-                    self._send_json(prompts_mod.health())
-                elif path == "/api/prompts/poll":
-                    self._send_json(prompts_mod.poll_job(q1("job_id", "")))
                 elif path == "/api/gateway/status":
                     self._send_json({"ok": True, "gateway": ctrl.gateway.status()})
                 elif path == "/api/guard/status":
@@ -330,12 +319,6 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(backups_mod.restore_backup(str(body.get("id") or "")))
                 elif path == "/api/backups/prune":
                     self._send_json(backups_mod.prune_backups(int(body.get("keep") or 15)))
-                elif path == "/api/scanner/scan":
-                    self._send_json(scanner_mod.scan_target(str(body.get("path") or "")))
-                elif path == "/api/prompts/start":
-                    self._send_json(prompts_mod.start_job(prompt=str(body.get("prompt") or ""), target=str(body.get("target") or ""), model=str(body.get("model") or ""), lang=str(body.get("lang") or "pt"), mode=str(body.get("mode") or "standard")))
-                elif path == "/api/prompts/abort":
-                    self._send_json(prompts_mod.abort_job(str(body.get("job_id") or "")))
                 elif path == "/api/proxies/harvest":
                     self._send_json(
                         ctrl.proxies.start_harvest(
