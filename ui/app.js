@@ -356,9 +356,12 @@
       $('qt-oc-badge').textContent = instJob.running ? '…' : 'SETUP';
       $('qt-oc-sub').textContent = instJob.message || 'Toque para baixar e configurar automático';
     } else {
-      $('qt-oc-title').textContent = 'Abrir Chat OpenCode';
+      $('qt-oc-title').textContent = 'Abrir Chat';
       $('qt-oc-badge').textContent = chatLive ? 'ON' : 'ABRIR';
-      $('qt-oc-sub').textContent = chatLive ? 'Pareado · interface OpenZaz com imagem' : 'Conecta automático no chat do OpenZaz';
+      const ocProxy = data.chat?.proxy || inf.proxy_url || '';
+      $('qt-oc-sub').textContent = chatLive
+        ? (ocProxy ? `OpenCode ativo · via ${ocProxy.replace(/^https?:\/\//, '')}` : 'OpenCode pronto')
+        : 'Conecta automático no OpenCode';
     }
 
     const qtTun = $('qt-tunnel');

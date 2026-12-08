@@ -16,6 +16,8 @@
   --dock-h: 58px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html[data-theme="stealth"] {
@@ -135,6 +137,7 @@ html, body {
   display: grid;
   place-items: center;
   cursor: pointer;
+  transition: transform 120ms var(--ease), border-color 150ms var(--ease), background-color 150ms var(--ease);
 }
 .ico-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ico-btn:active { transform: scale(0.95); border-color: var(--accent); }
@@ -145,7 +148,12 @@ html, body {
   padding: 12px 13px calc(var(--dock-h) + env(safe-area-inset-bottom, 0px) + 18px);
 }
 .page { display: none; flex-direction: column; gap: 12px; }
-.page.active { display: flex; }
+.page.active { display: flex; animation: page-fade 190ms var(--ease) both; }
+.subpanel:not([hidden]) { animation: page-fade 180ms var(--ease) both; }
+@keyframes page-fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 
 .section-head h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
 .section-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
@@ -223,6 +231,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  transition: transform 130ms var(--ease), background-color 150ms var(--ease);
 }
 .launch-bar:active { transform: scale(0.985); }
 .launch-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
@@ -368,6 +377,7 @@ html[data-theme="light"] .heat-cell { background: #dfe8e2; }
   border-radius: 10px;
   min-height: 44px;
   cursor: pointer;
+  transition: transform 120ms var(--ease), background-color 150ms var(--ease), border-color 150ms var(--ease);
 }
 .btn.neon { background: var(--accent); border-color: transparent; color: #000000; }
 .btn.bad { background: rgba(255, 59, 92, 0.14); border-color: rgba(255, 59, 92, 0.4); color: var(--bad); }
@@ -584,7 +594,9 @@ html[data-theme="light"] .terminal { background: #101713; color: #e2f2e8; }
   cursor: pointer;
   font-size: 10.5px;
   font-weight: 600;
+  transition: color 150ms var(--ease), transform 110ms var(--ease);
 }
+.dock button:active { transform: scale(0.93); }
 .dock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .dock button[aria-current="page"] { color: var(--accent); font-weight: 700; }
 
@@ -597,6 +609,11 @@ html[data-theme="light"] .terminal { background: #101713; color: #e2f2e8; }
   background: var(--surface);
   color: var(--text);
   padding: 16px;
+}
+.sheet[open] { animation: sheet-in 210ms var(--ease-sheet) both; }
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 .sheet::backdrop { background: rgba(0, 0, 0, 0.78); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
@@ -641,6 +658,11 @@ html[data-theme="light"] .terminal { background: #101713; color: #e2f2e8; }
   border: 1px solid var(--accent);
   font-size: 12.5px;
   font-weight: 600;
+  animation: toast-in 180ms var(--ease) both;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 6px) scale(0.97); }
+  to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 /* SIMPLE CHATGPT-STYLE CHAT TAB */

@@ -40,6 +40,7 @@ class OpenCodeClient:
         self._password: str = ""
         self._profile: str = "standard"
         self._version: str = ""
+        self._active_proxy: str = ""
 
     def _select_profile(self, requested: str | None = None) -> str:
         cfg = load_settings()
@@ -208,7 +209,8 @@ class OpenCodeClient:
                     self._password = pw
                     self._profile = prof
                     self._version = str(info.get("version") or "")
-                    record_event("opencode", f"OpenCode v{self._version} pareado em {url}", "ok")
+                    self._active_proxy = str(self._bridge.active_proxy_url() or "") if self._bridge else ""
+                    record_event("opencode", f"OpenCode v{self._version} pareado em {url}" + (f" (proxy {self._active_proxy})" if self._active_proxy else ""), "ok")
                     return {"ok": True, "url": url, "version": self._version, "info": info}
                 time.sleep(0.35)
 
@@ -256,12 +258,40 @@ class OpenCodeClient:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def sync_proxy(self) -> dict[str, Any]:
+        """Restart OpenCode service with updated HTTP_PROXY/HTTPS_PROXY when tunnel/proxy changes."""
+        oc_bin = which_bin("opencode")
+        if not oc_bin:
+            return {"ok": False, "error": "OpenCode não instalado."}
+        proxy = str(self._bridge.active_proxy_url() or "") if self._bridge else ""
+
+        def _restart() -> None:
+            with self._lock:
+                prof = self._select_profile(None)
+                env = self._profile_env(prof)
+                try:
+                    subprocess.run([oc_bin, "service", "restart"], env=env, capture_output=True, text=True, timeout=25)
+                except Exception:
+                    pass
+                self._base_url = ""
+                self._active_proxy = proxy
+                conn = self.ensure_connected(profile=prof, start_if_needed=True)
+                if conn.get("ok"):
+                    self._active_proxy = proxy
+                    msg = f"OpenCode ligado no proxy {proxy}" if proxy else "OpenCode em modo direto."
+                    record_event("opencode", msg, "ok")
+
+        threading.Thread(target=_restart, daemon=True).start()
+        return {"ok": True, "proxy": proxy}
+
     def status_quick(self) -> dict[str, Any]:
         conn = self.ensure_connected(start_if_needed=False)
+        proxy = self._active_proxy or (str(self._bridge.active_proxy_url() or "") if self._bridge else "")
         return {
             "connected": bool(conn.get("ok")),
             "url": conn.get("url", ""),
             "version": conn.get("version", ""),
+            "proxy": proxy if conn.get("ok") else "",
         }
 
     def bootstrap(self, *, profile: str | None = None) -> dict[str, Any]:

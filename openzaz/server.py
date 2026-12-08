@@ -250,9 +250,14 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                 if path == "/api/settings":
                     self._send_json({"ok": True, "settings": save_settings(body)})
                 elif path == "/api/tunnel/start":
-                    self._send_json(ctrl.bridge.start_tunnel(lane=body.get("lane")))
+                    res = ctrl.bridge.start_tunnel(lane=body.get("lane"))
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
                 elif path == "/api/tunnel/stop":
-                    self._send_json(ctrl.bridge.stop_tunnel())
+                    res = ctrl.bridge.stop_tunnel()
+                    ctrl.chat.sync_proxy()
+                    self._send_json(res)
                 elif path == "/api/tunnel/hop":
                     idx = body.get("index")
                     lane_idx = int(idx) if idx is not None and str(idx) != "" else None
@@ -322,9 +327,13 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     res = ctrl.proxies.select(str(body.get("addr") or ""))
                     if res.get("ok"):
                         save_settings({"egress_mode": "pool"})
+                        ctrl.chat.sync_proxy()
                     self._send_json(res)
                 elif path == "/api/proxies/rotate":
-                    self._send_json(ctrl.proxies.rotate(mark_fail=bool(body.get("mark_fail", False))))
+                    res = ctrl.proxies.rotate(mark_fail=bool(body.get("mark_fail", False)))
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
                 elif path == "/api/proxies/clear":
                     self._send_json(ctrl.proxies.clear())
                 elif path == "/api/chat/connect":
