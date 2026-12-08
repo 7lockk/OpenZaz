@@ -6,19 +6,17 @@
 
 **by Zaz**
 
-Simple mobile web panel for running **OpenCode** on Android via **Termux**.
+Painel móvel simples para usar o **OpenCode** no Android via **Termux**.
 
 </div>
 
-### Features
+### 0. Requisito — Baixe o Termux Oficial
 
-- **Native Mobile Chat:** Connects directly to local OpenCode with model selector, thinking level (`Default`, `Mínimo`, `Baixo`, `Médio`, `Alto`, `Máximo`), `Build/Plan` mode, streaming, sessions drawer, and image uploads (`+`).
-- **Network & Proxies:** Direct mode, built-in free proxy pool tested against `opencode.ai`, custom HTTP/SOCKS5 proxy, and local OpenAI Gateway (`:4199`).
-- **Market & Agents:** Offline skills, MCPs, repos, and 64 `AGENTS.md` presets with automatic backups.
-- **First-Run Guide:** Built-in 3-step guide shown automatically on first launch (reopen anytime via `?`).
-- **Optional Wireless ADB (`adb pair`):** Off by default — enable under **Mais → ADB Pair** only if you want Termux / OpenCode to control your whole phone.
+Se ainda não tiver o Termux instalado, baixe o APK oficial direto das Releases do GitHub (**não use a versão antiga da Play Store**):
 
-### Install (Android + Termux)
+- **Termux GitHub Releases:** https://github.com/termux/termux-app/releases *(escolha o arquivo `termux-app_..._arm64-v8a.apk` ou `universal.apk`)*
+
+### 1. Instalar e abrir (Android + Termux)
 
 ```bash
 pkg install -y git
@@ -28,17 +26,27 @@ bash install.sh
 openzaz
 ```
 
-`install.sh` automatically installs Python, curl, and OpenCode ARM64 if missing, then opens OpenZaz at `http://127.0.0.1:4190`.
+O `install.sh` instala Python, curl e o OpenCode ARM64 automaticamente se faltarem, e abre o painel em `http://127.0.0.1:4190`.
 
-### Optional: Wireless ADB (`adb pair`)
+### 2. O que cada aba faz
 
-1. Open **Mais → ADB Pair** and toggle on **Controle do Celular (ADB)**.
-2. Tap **Instalar ADB (`android-tools`)** if not installed yet.
-3. On Android 11+, enable **Developer Options → Wireless Debugging** (with Wi-Fi on) and open **Settings** + your browser in **Split Screen**.
-4. Tap **Pair device with pairing code**, enter the pairing port + 6-digit code in OpenZaz, and tap **Parear**.
-5. Enter the main Wireless Debugging port and tap **Conectar**.
+- 💬 **Chat:** conversa direto com o OpenCode local com seletor de modelo, nível de pensamento (`Default`, `Mínimo`, `Baixo`, `Médio`, `Alto`, `Máximo`), modo `Build/Plan`, streaming ao vivo, histórico de conversas e envio de imagens (`+`).
+- 📡 **Rede:** modo direto, pool de proxies grátis testados contra `opencode.ai` (com cooldown de proxies queimados), proxy HTTP/SOCKS5 próprio, Gateway OpenAI local (`:4199`) com streaming + detecção de limite `403`/`429` e **LimitGuard** com rotação automática e retomada da sessão.
+- 📦 **Market:** instalação de skills, servidores MCP e repositórios offline em 1 toque.
+- ☰ **Mais:** 64 presets de `AGENTS.md` com backup automático, Scanner offline, Prompt Lab, configurações e **ADB Pair (opcional)**.
+- ❓ **Guia rápido:** aparece automaticamente na primeira abertura (e pode ser reaberto a qualquer momento no botão `?`).
 
-### CLI Flags
+### 3. Opcional: Controle do celular via ADB Pair (`adb pair`)
+
+Vem desligado por padrão — ative só se quiser que o Termux / OpenCode controle o celular inteiro:
+
+1. Abra **Mais → ADB Pair** e ligue **Controle do Celular (ADB)**.
+2. Toque em **Instalar ADB (`android-tools`)** se ainda não tiver instalado.
+3. No Android 11+, ative **Opções do desenvolvedor → Depuração por Wi-Fi** (com Wi-Fi ligado) e abra **Configurações** + navegador em **Tela Dividida**.
+4. Toque em **Parear dispositivo com código**, digite a porta de pareamento + código de 6 dígitos no OpenZaz e toque em **Parear**.
+5. Digite a porta principal da Depuração por Wi-Fi e toque em **Conectar**.
+
+### Flags do CLI
 
 ```bash
 openzaz --port 4190

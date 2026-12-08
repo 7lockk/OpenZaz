@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/openzaz.svg">
   <link rel="apple-touch-icon" href="assets/openzaz-192.png">
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
-  <link rel="stylesheet" href="amoled.css?v=12">
+  <link rel="stylesheet" href="amoled.css?v=13">
   <script src="catalogs.js?v=12" defer></script>
   <script src="ascii_scenes.js?v=12" defer></script>
   <script src="chat.js?v=13" defer></script>
@@ -845,26 +845,41 @@
       <h2>Como usar o OpenZaz</h2>
       <button type="button" class="ico-btn" data-close-dlg="dlg-guide">✕</button>
     </div>
-    <p class="muted" style="margin-bottom:10px">Painel móvel no Termux para usar o OpenCode, túnel, market e ferramentas direto do celular.</p>
+    <p class="muted" style="margin-bottom:10px">Guia rápido dos ícones na barra de baixo para usar o OpenCode no celular:</p>
     <div class="guide-step">
-      <div class="guide-num">1</div>
+      <div class="guide-num" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1Z"/></svg></div>
       <div>
-        <strong>Chat com OpenCode + Imagens</strong>
-        <p>Na aba <strong>Chat</strong> (ou tocando em Abrir Chat na Home), escolha o modelo, nível de pensamento (Default, Mínimo, Máximo) e mande texto ou imagens no botão <strong>+</strong>.</p>
+        <strong>Chat — OpenCode + Imagens</strong>
+        <p>Escolha o modelo, o nível de pensamento (Default, Mínimo, Máximo) e mande texto ou fotos tocando no <strong>+</strong>.</p>
       </div>
     </div>
     <div class="guide-step">
-      <div class="guide-num">2</div>
+      <div class="guide-num" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M2 12a10 10 0 0 1 20 0"/></svg></div>
       <div>
-        <strong>Rede, Proxy Grátis, Market e Agents</strong>
-        <p>Use a aba <strong>Rede</strong> para Proxy Grátis, Proxy Próprio e Gateway, <strong>Market</strong> para instalar skills/MCPs offline e <strong>Mais</strong> para Agents e ferramentas.</p>
+        <strong>Rede — Proxy, Gateway e Auto-Hop</strong>
+        <p>Use Proxy Grátis, Proxy Próprio ou Gateway local. Se bater limite, o OpenZaz troca a rota e continua sozinho.</p>
       </div>
     </div>
     <div class="guide-step">
-      <div class="guide-num">3</div>
+      <div class="guide-num" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 8 9-3m-9 3-9-3m9 3v10"/></svg></div>
       <div>
-        <strong>ADB Pair no celular (Opcional)</strong>
-        <p>Quer controlar o celular inteiro via ADB? Abra <strong>Mais → ADB Pair</strong> e ative só se quiser usar.</p>
+        <strong>Market — Skills e MCPs</strong>
+        <p>Instale skills, servidores MCP e ferramentas offline com 1 toque.</p>
+      </div>
+    </div>
+    <div class="guide-step">
+      <div class="guide-num" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div>
+      <div>
+        <strong>Mais — Agents e ADB Pair (Opcional)</strong>
+        <p>Troque presets do <code>AGENTS.md</code>, use o Scanner/Prompt Lab ou ative <strong>ADB Pair</strong> só se quiser controlar o celular inteiro.</p>
+      </div>
+    </div>
+    <div class="guide-step">
+      <div class="guide-num" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+      <div>
+        <strong>Termux Oficial (GitHub Releases)</strong>
+        <p>Sempre use o Termux oficial do GitHub (não o da Play Store):</p>
+        <a class="guide-link" href="https://github.com/termux/termux-app/releases" target="_blank" rel="noopener noreferrer">github.com/termux/termux-app/releases ↗</a>
       </div>
     </div>
     <div class="sheet-actions">
