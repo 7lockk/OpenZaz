@@ -343,9 +343,12 @@ class OpenCodeClient:
                 "id": str(a.get("id") or a.get("name") or ""),
                 "name": str(a.get("name") or a.get("id") or ""),
                 "description": str(a.get("description") or ""),
+                "mode": str(a.get("mode") or "primary"),
             }
             for a in (raw_agents if isinstance(raw_agents, list) else [])
             if isinstance(a, dict)
+            and not a.get("hidden")
+            and str(a.get("mode") or "primary") in ("primary", "all")
         ]
         if not agents:
             agents = [

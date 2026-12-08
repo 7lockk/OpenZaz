@@ -16,6 +16,7 @@ from . import agents as agents_mod
 from . import backups as backups_mod
 from . import usage as usage_mod
 from .adb_bridge import AdbBridge
+from .android_re import AndroidREModule
 from .gateway import ComplexGateway
 from .infinite_bridge import InfiniteBridge
 from .limit_guard import LimitGuard
@@ -48,6 +49,7 @@ class AppController:
         self.bridge = InfiniteBridge(proxy_pool=self.proxies)
         self.chat = OpenCodeClient(bridge=self.bridge)
         self.adb = AdbBridge()
+        self.android_re = AndroidREModule()
         self.market = Marketplace()
         self.gateway = ComplexGateway(self.bridge)
         self.guard = LimitGuard(self.bridge, self.chat)
@@ -55,13 +57,15 @@ class AppController:
         self.started_at = time.time()
 
     def state(self) -> dict[str, Any]:
+        adb_st = self.adb.status()
         return {
             "ok": True,
             "app": {"name": APP_NAME, "author": AUTHOR, "version": VERSION, "uptime_s": int(time.time() - self.started_at)},
             "settings": load_settings(),
             "infinite": self.bridge.snapshot(),
             "chat": self.chat.status_quick(),
-            "adb": self.adb.status(),
+            "adb": adb_st,
+            "android_re": self.android_re.status(adb_connected=bool(adb_st.get("connected"))),
             "proxies": self.proxies.status(),
             "gateway": self.gateway.status(),
             "guard": self.guard.status(),
@@ -225,6 +229,11 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(ctrl.proxies.status())
                 elif path == "/api/adb/status":
                     self._send_json(ctrl.adb.status())
+                elif path == "/api/re/status":
+                    adb_st = ctrl.adb.status()
+                    self._send_json(ctrl.android_re.status(adb_connected=bool(adb_st.get("connected"))))
+                elif path == "/api/re/tools":
+                    self._send_json(ctrl.android_re.detect_tools(force=q1("force") == "1"))
                 elif path == "/api/chat/bootstrap":
                     self._send_json(ctrl.chat.bootstrap(profile=q1("profile") or None))
                 elif path == "/api/chat/sessions":
@@ -393,6 +402,17 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(ctrl.adb.disconnect(body.get("serial")))
                 elif path == "/api/adb/action":
                     self._send_json(ctrl.adb.quick_action(str(body.get("action") or "")))
+                elif path == "/api/re/install":
+                    adb_st = ctrl.adb.status()
+                    res = ctrl.android_re.install(adb_connected=bool(adb_st.get("connected")))
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/re/uninstall":
+                    res = ctrl.android_re.uninstall()
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
                 else:
                     self._send_json({"ok": False, "error": "Rota não encontrada."}, code=404)
             except Exception as exc:

@@ -100,15 +100,40 @@
     }
   }
 
+  let pendingAndroidReAfterAdb = false;
+
   function openSubView(sub) {
-    const titles = { adb: 'ADB Pair', backups: 'Backups', settings: 'Config' };
+    const titles = { adb: 'ADB Pair', 'android-re': 'Android RE', backups: 'Backups', settings: 'Config' };
     if (!titles[sub]) return;
+
+    // Gate Android RE behind active ADB Pair connection
+    if (sub === 'android-re' && !(appState?.adb?.connected)) {
+      pendingAndroidReAfterAdb = true;
+      switchTab('more', false);
+      $('more-hub-root').hidden = true;
+      $('more-subview').hidden = false;
+      $('subview-title').textContent = 'ADB Pair';
+      document.querySelectorAll('.subpanel').forEach(p => { p.hidden = p.dataset.sub !== 'adb'; });
+      if ($('adb-re-gate-banner')) $('adb-re-gate-banner').hidden = false;
+      toast('Faça o ADB Pair primeiro para liberar o Android RE.');
+      if (appState?.adb && !appState.adb.enabled) {
+        apiPost('/api/adb/toggle', { enabled: true }).then(r => renderAdb(r)).catch(() => {});
+      } else {
+        refreshState();
+      }
+      return;
+    }
+
+    if (sub === 'adb' && $('adb-re-gate-banner')) {
+      $('adb-re-gate-banner').hidden = !pendingAndroidReAfterAdb;
+    }
     switchTab('more', false);
     $('more-hub-root').hidden = true;
     $('more-subview').hidden = false;
     $('subview-title').textContent = titles[sub] || sub;
     document.querySelectorAll('.subpanel').forEach(p => { p.hidden = p.dataset.sub !== sub; });
     if (sub === 'adb') refreshState();
+    if (sub === 'android-re') loadAndroidReTools(false);
     if (sub === 'backups') loadBackups();
   }
 
@@ -335,6 +360,7 @@
 
     applyTheme(cfg.ui_theme || 'amoled', false);
     renderAdb(data.adb);
+    renderAndroidRe(data.android_re);
     if ($('chk-auto-hop')) $('chk-auto-hop').checked = cfg.auto_hop_on_limit !== false;
     if ($('chk-auto-resume')) $('chk-auto-resume').checked = cfg.auto_resume_on_limit !== false;
 
@@ -854,7 +880,46 @@
         toast('Conectando ADB…');
         const r = await apiPost('/api/adb/connect', { addr: $('inp-adb-conn-addr').value.trim() });
         toast(r.message || r.error, !r.ok);
+        await refreshState();
+        if (r.ok && pendingAndroidReAfterAdb && appState?.adb?.connected) {
+          pendingAndroidReAfterAdb = false;
+          if ($('adb-re-gate-banner')) $('adb-re-gate-banner').hidden = true;
+          toast('ADB conectado! Abrindo Android RE…');
+          openSubView('android-re');
+        }
+      };
+    }
+    if ($('btn-re-install')) {
+      $('btn-re-install').onclick = async () => {
+        toast('Integrando Skill + Agente no OpenCode…');
+        const r = await apiPost('/api/re/install', {});
+        if (r.requires_adb) {
+          toast(r.error, true);
+          openSubView('android-re');
+          return;
+        }
+        toast(r.message || r.error, !r.ok);
+        await refreshState();
+        loadAndroidReTools(true);
+      };
+    }
+    if ($('btn-re-uninstall')) {
+      $('btn-re-uninstall').onclick = async () => {
+        const r = await apiPost('/api/re/uninstall', {});
+        toast(r.message || r.error, !r.ok);
         refreshState();
+      };
+    }
+    if ($('btn-re-open-chat')) {
+      $('btn-re-open-chat').onclick = () => {
+        switchTab('chat', true);
+        window.openzazChat?.open();
+      };
+    }
+    if ($('btn-re-scan-tools')) {
+      $('btn-re-scan-tools').onclick = () => {
+        toast('Verificando ferramentas instaladas…');
+        loadAndroidReTools(true);
       };
     }
     if ($('btn-adb-disconnect')) {
@@ -919,6 +984,72 @@
       $('adb-devices-out').textContent = devs.map(d => `${d.serial}  [${d.state}]${d.model ? ' · ' + d.model : ''}`).join('\n');
     } else {
       $('adb-devices-box').hidden = true;
+    }
+    if ($('hub-adb-tag')) {
+      $('hub-adb-tag').textContent = adb.connected ? 'ON' : 'OPCIONAL';
+    }
+  }
+
+  function renderAndroidRe(re) {
+    if (!re) return;
+    const hubTag = $('hub-re-tag');
+    if (hubTag) {
+      if (re.installed && re.adb_connected) hubTag.textContent = 'ATIVO';
+      else if (re.adb_connected) hubTag.textContent = 'LIBERADO';
+      else hubTag.textContent = 'REQUER ADB';
+    }
+    const stTag = $('re-status-tag');
+    if (stTag) {
+      stTag.textContent = re.installed ? 'ATIVO NO OPENCODE' : 'PRONTO P/ ATIVAR';
+      stTag.className = 'tag ' + (re.installed ? 'ok' : 'warn');
+    }
+    if ($('btn-re-install')) {
+      $('btn-re-install').textContent = re.installed ? 'Re-sincronizar no OpenCode' : 'Ativar no OpenCode';
+    }
+    if ($('btn-re-uninstall')) {
+      $('btn-re-uninstall').hidden = !re.installed;
+    }
+  }
+
+  async function loadAndroidReTools(force = false) {
+    const box = $('re-tools-list');
+    if (!box) return;
+    box.innerHTML = '<small class="muted">Consultando binários reais…</small>';
+    try {
+      const r = await apiGet(`/api/re/tools${force ? '?force=1' : ''}`);
+      if (!r.ok) {
+        box.innerHTML = `<small class="muted">${esc(r.error || 'Erro ao detectar ferramentas.')}</small>`;
+        return;
+      }
+      const s = r.summary || {};
+      if ($('re-tools-count')) {
+        $('re-tools-count').textContent = `${s.installed || 0}/${s.total || 0} ok`;
+        $('re-tools-count').className = 'tag ' + ((s.installed || 0) > 0 ? 'ok' : '');
+      }
+      const badgeMap = {
+        installed: ['OK', 'ok'],
+        missing_installable: ['INSTALÁVEL', 'warn'],
+        desktop_only: ['PC/LINUX', ''],
+        unsupported_on_termux: ['PC/LINUX', ''],
+        requires_root: ['ROOT', ''],
+      };
+      box.innerHTML = (r.tools || []).map(t => {
+        const [lbl, cls] = badgeMap[t.status] || ['?', ''];
+        const detail = t.installed
+          ? (t.version || Object.keys(t.binaries_found || {}).join(', '))
+          : (t.termux_install || '');
+        return `
+          <div class="mini-row" style="align-items:flex-start;gap:8px">
+            <div class="min0">
+              <strong style="font-size:13px">${esc(t.name)}</strong>
+              <small class="mono muted" style="display:block;word-break:break-word">${esc(detail)}</small>
+            </div>
+            <span class="tag ${cls}">${lbl}</span>
+          </div>
+        `;
+      }).join('');
+    } catch {
+      box.innerHTML = '<small class="muted">Falha ao consultar ferramentas.</small>';
     }
   }
 

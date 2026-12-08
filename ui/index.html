@@ -11,9 +11,9 @@
   <link rel="icon" type="image/svg+xml" href="assets/openzaz.svg">
   <link rel="apple-touch-icon" href="assets/openzaz-192.png">
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
-  <link rel="stylesheet" href="amoled.css?v=15">
+  <link rel="stylesheet" href="amoled.css?v=16">
   <script src="chat.js?v=14" defer></script>
-  <script src="app.js?v=14" defer></script>
+  <script src="app.js?v=16" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -455,7 +455,10 @@
               <span class="hub-tag">64</span><strong>Agents</strong><small>Presets AGENTS.md</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="adb">
-              <span class="hub-tag">OPCIONAL</span><strong>ADB Pair</strong><small>Controlar celular</small>
+              <span class="hub-tag" id="hub-adb-tag">OPCIONAL</span><strong>ADB Pair</strong><small>Controlar celular</small>
+            </button>
+            <button type="button" class="hub-card span2" data-open-sub="android-re" id="btn-hub-android-re">
+              <span class="hub-tag" id="hub-re-tag">REQUER ADB</span><strong>Android Reverse Engineering</strong><small>Skill + Agente integrados no OpenCode</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="backups">
               <span class="hub-tag">LOG</span><strong>Backups</strong><small>Restaurar</small>
@@ -473,6 +476,10 @@
           </div>
 
           <div class="subpanel" data-sub="adb" hidden>
+            <article class="panel" id="adb-re-gate-banner" hidden style="border-color:rgba(0,230,118,.45)">
+              <span class="kicker">ANDROID RE · OPENCODE</span>
+              <p style="margin-top:4px;font-size:13px">Para liberar o módulo <strong>Android Reverse Engineering</strong> no OpenCode, faça o <strong>ADB Pair</strong> e conecte seu aparelho abaixo.</p>
+            </article>
             <article class="panel">
               <div class="row-between">
                 <div>
@@ -534,6 +541,38 @@
                     <pre class="terminal mono" id="adb-action-out" hidden></pre>
                   </div>
                 </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="subpanel" data-sub="android-re" hidden>
+            <article class="panel">
+              <div class="row-between">
+                <div>
+                  <span class="kicker">OPENCODE · SKILL + AGENTE</span>
+                  <h2>Android Reverse Engineering</h2>
+                </div>
+                <span class="tag" id="re-status-tag">Verificando…</span>
+              </div>
+              <p class="muted" style="margin-top:6px">Integra a skill <code class="mono">android-reverse-engineering</code>, o agente <code class="mono">android-reverse-engineer</code> e os scripts reais de inspeção direto na IA do OpenCode.</p>
+              <div class="row-gap" style="margin-top:12px">
+                <button type="button" class="btn neon full" id="btn-re-install">Ativar no OpenCode</button>
+                <button type="button" class="btn bad sm" id="btn-re-uninstall" hidden>Desativar</button>
+              </div>
+              <div class="chips" style="margin-top:10px">
+                <button type="button" class="chip neon" id="btn-re-open-chat">Abrir Chat OpenCode</button>
+                <button type="button" class="chip" id="btn-re-scan-tools">Reverificar ferramentas</button>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="row-between">
+                <h2>Ferramentas no ambiente</h2>
+                <span class="tag" id="re-tools-count">—</span>
+              </div>
+              <p class="muted" style="margin:4px 0 10px">Diferencia o que está instalado agora no Termux do que exige instalação, PC/Linux ou Root.</p>
+              <div class="stack" id="re-tools-list">
+                <small class="muted">Carregando diagnóstico…</small>
               </div>
             </article>
           </div>
