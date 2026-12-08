@@ -13,7 +13,7 @@
   <script>(()=>{try{const t=localStorage.getItem('openzaz-theme')||'amoled';document.documentElement.dataset.theme=['amoled','stealth','light'].includes(t)?t:'amoled';}catch{}})();</script>
   <link rel="stylesheet" href="amoled.css?v=17">
   <script src="chat.js?v=14" defer></script>
-  <script src="app.js?v=16" defer></script>
+  <script src="app.js?v=17" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -380,8 +380,23 @@
             <button type="button" data-mk="mcp" aria-pressed="false">MCPs</button>
             <button type="button" data-mk="repo" aria-pressed="false">Repos</button>
             <button type="button" data-mk="installed" aria-pressed="false">Instaladas</button>
+            <button type="button" data-mk="local" aria-pressed="false">Locais</button>
           </div>
         </div>
+
+        <article class="panel" id="mk-local-panel" hidden>
+          <div class="row-between">
+            <div>
+              <span class="kicker">OPENCODE · SKILL.MD</span>
+              <h2>Skills Locais</h2>
+            </div>
+            <button type="button" class="btn neon sm" id="btn-skill-import-open">+ Importar</button>
+          </div>
+          <p class="muted" style="margin:4px 0 10px">Gerencie, ative/desative ou importe qualquer pasta local com <code class="mono">SKILL.md</code> direto no OpenCode.</p>
+          <div class="stack" id="mk-local-list">
+            <small class="muted">Carregando skills locais…</small>
+          </div>
+        </article>
 
         <article class="panel" id="mk-job-card" hidden>
           <div class="row-between">
@@ -456,8 +471,11 @@
             <button type="button" class="hub-card" data-open-sub="adb">
               <span class="hub-tag" id="hub-adb-tag">OPCIONAL</span><strong>ADB Pair</strong><small>Controlar celular</small>
             </button>
-            <button type="button" class="hub-card span2" data-open-sub="android-re" id="btn-hub-android-re">
-              <span class="hub-tag" id="hub-re-tag">REQUER ADB</span><strong>Android Reverse Engineering</strong><small>Skill + Agente integrados no OpenCode</small>
+            <button type="button" class="hub-card" data-open-sub="android-re" id="btn-hub-android-re">
+              <span class="hub-tag" id="hub-re-tag">REQUER ADB</span><strong>Android RE</strong><small>Engenharia Reversa · OpenCode</small>
+            </button>
+            <button type="button" class="hub-card" data-open-sub="appsec" id="btn-hub-appsec">
+              <span class="hub-tag" id="hub-appsec-tag">OPENCODE</span><strong>AppSec Audit</strong><small>OWASP e Auditoria Defensiva</small>
             </button>
             <button type="button" class="hub-card" data-open-sub="backups">
               <span class="hub-tag">LOG</span><strong>Backups</strong><small>Restaurar</small>
@@ -572,6 +590,35 @@
               <p class="muted" style="margin:4px 0 10px">Diferencia o que está instalado agora no Termux do que exige instalação, PC/Linux ou Root.</p>
               <div class="stack" id="re-tools-list">
                 <small class="muted">Carregando diagnóstico…</small>
+              </div>
+            </article>
+          </div>
+
+          <div class="subpanel" data-sub="appsec" hidden>
+            <article class="panel">
+              <div class="row-between">
+                <div>
+                  <span class="kicker">OPENCODE · SKILL + AGENTE</span>
+                  <h2>AppSec Defensive Audit</h2>
+                </div>
+                <span class="tag" id="appsec-status-tag">Verificando…</span>
+              </div>
+              <p class="muted" style="margin-top:6px">Integra a skill <code class="mono">appsec-defensive-audit</code> e o agente <code class="mono">appsec-auditor</code> no OpenCode para revisão OWASP Top 10, auditoria de código, APIs/JWT/OAuth, segredos, dependências e headers HTTP.</p>
+              <div class="row-gap" style="margin-top:12px">
+                <button type="button" class="btn neon full" id="btn-appsec-install">Ativar no OpenCode</button>
+                <button type="button" class="btn bad sm" id="btn-appsec-uninstall" hidden>Desativar</button>
+              </div>
+              <div class="chips" style="margin-top:10px">
+                <button type="button" class="chip neon" id="btn-appsec-open-chat">Abrir Chat OpenCode</button>
+              </div>
+            </article>
+            <article class="panel">
+              <h2>Scripts executáveis incluídos</h2>
+              <div class="stack" style="margin-top:8px">
+                <div class="mini-row"><span><code class="mono">code_audit.py</code></span><small class="muted">OWASP Top 10 + segredos em código</small></div>
+                <div class="mini-row"><span><code class="mono">dep_audit.py</code></span><small class="muted">Lockfiles e versões de dependências</small></div>
+                <div class="mini-row"><span><code class="mono">api_headers_audit.py</code></span><small class="muted">Headers HTTP, cookies e CORS (somente leitura)</small></div>
+                <div class="mini-row"><span><code class="mono">generate_audit_report.py</code></span><small class="muted">Relatório técnico em Markdown</small></div>
               </div>
             </article>
           </div>
@@ -705,6 +752,23 @@
       <button type="button" class="ico-btn" data-close-dlg="dlg-img-preview">✕</button>
     </div>
     <img id="dlg-img-full" class="zoom-img" src="" alt="Preview">
+  </dialog>
+
+  <dialog class="sheet" id="dlg-import-skill">
+    <div class="sheet-head">
+      <h2>Importar Skill Local</h2>
+      <button type="button" class="ico-btn" data-close-dlg="dlg-import-skill">✕</button>
+    </div>
+    <p class="muted" style="margin-bottom:10px">Informe o caminho de uma pasta com <code class="mono">SKILL.md</code> no celular, ou crie colando o Markdown abaixo.</p>
+    <label class="lbl">Caminho local (pasta ou arquivo SKILL.md)</label>
+    <input id="inp-sk-path" class="field mono" placeholder="~/minha-skill" style="margin-bottom:10px">
+    <label class="lbl">Ou criar nova — Nome da skill</label>
+    <input id="inp-sk-name" class="field mono" placeholder="minha-skill-custom" style="margin-bottom:8px">
+    <textarea id="inp-sk-body" class="field area mono" rows="7" placeholder="Cole as instruções da skill (Markdown)…" spellcheck="false"></textarea>
+    <div class="sheet-actions">
+      <button type="button" class="btn" data-close-dlg="dlg-import-skill">Cancelar</button>
+      <button type="button" class="btn neon" id="btn-sk-import-confirm">Importar</button>
+    </div>
   </dialog>
 
   <dialog class="sheet" id="dlg-guide">

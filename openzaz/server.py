@@ -17,9 +17,11 @@ from . import backups as backups_mod
 from . import usage as usage_mod
 from .adb_bridge import AdbBridge
 from .android_re import AndroidREModule
+from .appsec_audit import AppSecAuditModule
 from .gateway import ComplexGateway
 from .infinite_bridge import InfiniteBridge
 from .limit_guard import LimitGuard
+from .local_skills import LocalSkillsManager
 from .marketplace import Marketplace
 from .opencode_client import OpenCodeClient
 from .proxy_pool import ProxyPool
@@ -50,6 +52,8 @@ class AppController:
         self.chat = OpenCodeClient(bridge=self.bridge)
         self.adb = AdbBridge()
         self.android_re = AndroidREModule()
+        self.appsec = AppSecAuditModule()
+        self.local_skills = LocalSkillsManager()
         self.market = Marketplace()
         self.gateway = ComplexGateway(self.bridge)
         self.guard = LimitGuard(self.bridge, self.chat)
@@ -66,6 +70,7 @@ class AppController:
             "chat": self.chat.status_quick(),
             "adb": adb_st,
             "android_re": self.android_re.status(adb_connected=bool(adb_st.get("connected"))),
+            "appsec": self.appsec.status(),
             "proxies": self.proxies.status(),
             "gateway": self.gateway.status(),
             "guard": self.guard.status(),
@@ -234,6 +239,10 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(ctrl.android_re.status(adb_connected=bool(adb_st.get("connected"))))
                 elif path == "/api/re/tools":
                     self._send_json(ctrl.android_re.detect_tools(force=q1("force") == "1"))
+                elif path == "/api/appsec/status":
+                    self._send_json(ctrl.appsec.status())
+                elif path == "/api/skills/local":
+                    self._send_json(ctrl.local_skills.list_skills())
                 elif path == "/api/chat/bootstrap":
                     self._send_json(ctrl.chat.bootstrap(profile=q1("profile") or None))
                 elif path == "/api/chat/sessions":
@@ -410,6 +419,38 @@ def create_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> tuple[T
                     self._send_json(res)
                 elif path == "/api/re/uninstall":
                     res = ctrl.android_re.uninstall()
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/appsec/install":
+                    res = ctrl.appsec.install()
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/appsec/uninstall":
+                    res = ctrl.appsec.uninstall()
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/skills/import":
+                    res = ctrl.local_skills.import_skill(
+                        source_path=str(body.get("source_path") or ""),
+                        name=str(body.get("name") or ""),
+                        content=str(body.get("content") or ""),
+                    )
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/skills/toggle":
+                    res = ctrl.local_skills.toggle_skill(
+                        str(body.get("slug") or ""),
+                        bool(body.get("enabled", True)),
+                    )
+                    if res.get("ok"):
+                        ctrl.chat.sync_proxy()
+                    self._send_json(res)
+                elif path == "/api/skills/delete":
+                    res = ctrl.local_skills.delete_skill(str(body.get("slug") or ""))
                     if res.get("ok"):
                         ctrl.chat.sync_proxy()
                     self._send_json(res)

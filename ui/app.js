@@ -103,7 +103,7 @@
   let pendingAndroidReAfterAdb = false;
 
   function openSubView(sub) {
-    const titles = { adb: 'ADB Pair', 'android-re': 'Android RE', backups: 'Backups', settings: 'Config' };
+    const titles = { adb: 'ADB Pair', 'android-re': 'Android RE', appsec: 'AppSec Audit', backups: 'Backups', settings: 'Config' };
     if (!titles[sub]) return;
 
     // Gate Android RE behind active ADB Pair connection
@@ -361,6 +361,7 @@
     applyTheme(cfg.ui_theme || 'amoled', false);
     renderAdb(data.adb);
     renderAndroidRe(data.android_re);
+    renderAppSec(data.appsec);
     if ($('chk-auto-hop')) $('chk-auto-hop').checked = cfg.auto_hop_on_limit !== false;
     if ($('chk-auto-resume')) $('chk-auto-resume').checked = cfg.auto_resume_on_limit !== false;
 
@@ -451,6 +452,15 @@
   }
 
   async function loadMarket(reset = false) {
+    if (mkKind === 'local') {
+      if ($('mk-local-panel')) $('mk-local-panel').hidden = false;
+      $('mk-list').hidden = true;
+      $('mk-load-more').hidden = true;
+      await loadLocalSkills();
+      return;
+    }
+    if ($('mk-local-panel')) $('mk-local-panel').hidden = true;
+    $('mk-list').hidden = false;
     if (reset) mkOffset = 0;
     const q = encodeURIComponent($('mk-search').value || '');
     const inst = mkKind === 'installed' ? '1' : '0';
@@ -922,6 +932,49 @@
         loadAndroidReTools(true);
       };
     }
+    if ($('btn-appsec-install')) {
+      $('btn-appsec-install').onclick = async () => {
+        toast('Ativando AppSec Audit no OpenCode…');
+        const r = await apiPost('/api/appsec/install', {});
+        toast(r.message || r.error, !r.ok);
+        refreshState();
+      };
+    }
+    if ($('btn-appsec-uninstall')) {
+      $('btn-appsec-uninstall').onclick = async () => {
+        const r = await apiPost('/api/appsec/uninstall', {});
+        toast(r.message || r.error, !r.ok);
+        refreshState();
+      };
+    }
+    if ($('btn-appsec-open-chat')) {
+      $('btn-appsec-open-chat').onclick = () => {
+        switchTab('chat', true);
+        window.openzazChat?.open();
+      };
+    }
+    if ($('btn-skill-import-open')) {
+      $('btn-skill-import-open').onclick = () => {
+        if ($('inp-sk-path')) $('inp-sk-path').value = '';
+        if ($('inp-sk-name')) $('inp-sk-name').value = '';
+        if ($('inp-sk-body')) $('inp-sk-body').value = '';
+        $('dlg-import-skill')?.showModal();
+      };
+    }
+    if ($('btn-sk-import-confirm')) {
+      $('btn-sk-import-confirm').onclick = async () => {
+        const r = await apiPost('/api/skills/import', {
+          source_path: $('inp-sk-path')?.value.trim() || '',
+          name: $('inp-sk-name')?.value.trim() || '',
+          content: $('inp-sk-body')?.value || '',
+        });
+        toast(r.message || r.error, !r.ok);
+        if (r.ok) {
+          $('dlg-import-skill')?.close();
+          loadLocalSkills();
+        }
+      };
+    }
     if ($('btn-adb-disconnect')) {
       $('btn-adb-disconnect').onclick = async () => {
         const r = await apiPost('/api/adb/disconnect', {});
@@ -1008,6 +1061,75 @@
     }
     if ($('btn-re-uninstall')) {
       $('btn-re-uninstall').hidden = !re.installed;
+    }
+  }
+
+  function renderAppSec(sec) {
+    if (!sec) return;
+    if ($('hub-appsec-tag')) {
+      $('hub-appsec-tag').textContent = sec.installed ? 'ATIVO' : 'OPENCODE';
+    }
+    const tag = $('appsec-status-tag');
+    if (tag) {
+      tag.textContent = sec.installed ? 'ATIVO NO OPENCODE' : 'PRONTO P/ ATIVAR';
+      tag.className = 'tag ' + (sec.installed ? 'ok' : 'warn');
+    }
+    if ($('btn-appsec-install')) {
+      $('btn-appsec-install').textContent = sec.installed ? 'Re-sincronizar no OpenCode' : 'Ativar no OpenCode';
+    }
+    if ($('btn-appsec-uninstall')) {
+      $('btn-appsec-uninstall').hidden = !sec.installed;
+    }
+  }
+
+  async function loadLocalSkills() {
+    const box = $('mk-local-list');
+    if (!box) return;
+    const q = ($('mk-search')?.value || '').trim().toLowerCase();
+    try {
+      const r = await apiGet('/api/skills/local');
+      if (!r.ok) {
+        box.innerHTML = `<small class="muted">${esc(r.error || 'Erro ao carregar skills.')}</small>`;
+        return;
+      }
+      const items = (r.items || []).filter(it => !q || `${it.name} ${it.slug} ${it.description}`.toLowerCase().includes(q));
+      $('mk-summary').textContent = `${r.enabled_count || 0} ativa(s) · ${r.total || 0} skill(s) locais no OpenCode`;
+      box.innerHTML = items.map(it => `
+        <article class="item">
+          <div class="row-between">
+            <div class="min0">
+              <span class="kicker">${it.has_scripts ? 'SKILL + SCRIPTS' : 'SKILL.MD'} · ${(it.bytes / 1024).toFixed(1)}KB</span>
+              <div class="item-title">${esc(it.name)}</div>
+            </div>
+            <span class="tag ${it.enabled ? 'ok' : 'warn'}">${it.enabled ? 'ATIVA' : 'OFF'}</span>
+          </div>
+          ${it.description ? `<p class="muted">${esc(it.description)}</p>` : ''}
+          <div class="row-between">
+            <small class="mono muted truncate">${esc(it.slug)}</small>
+            <div class="row-gap">
+              <button type="button" class="chip ${it.enabled ? '' : 'neon'}" data-sk-toggle="${esc(it.slug)}" data-sk-next="${it.enabled ? '0' : '1'}">${it.enabled ? 'Desativar' : 'Ativar'}</button>
+              <button type="button" class="chip bad" data-sk-del="${esc(it.slug)}">Remover</button>
+            </div>
+          </div>
+        </article>
+      `).join('') || '<small class="muted">Nenhuma skill local ainda. Toque em + Importar para adicionar.</small>';
+
+      box.querySelectorAll('[data-sk-toggle]').forEach(b => {
+        b.onclick = async () => {
+          const res = await apiPost('/api/skills/toggle', { slug: b.dataset.skToggle, enabled: b.dataset.skNext === '1' });
+          toast(res.message || res.error, !res.ok);
+          loadLocalSkills();
+        };
+      });
+      box.querySelectorAll('[data-sk-del]').forEach(b => {
+        b.onclick = async () => {
+          const res = await apiPost('/api/skills/delete', { slug: b.dataset.skDel });
+          toast(res.message || res.error, !res.ok);
+          loadLocalSkills();
+        };
+      });
+    } catch {
+      box.innerHTML = '<small class="muted">Falha ao listar skills locais.</small>';
     }
   }
 
