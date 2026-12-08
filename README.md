@@ -46,6 +46,14 @@ Vem desligado por padrão — ative só se quiser que o Termux / OpenCode contro
 4. Toque em **Parear dispositivo com código**, digite a porta de pareamento + código de 6 dígitos no OpenZaz e toque em **Parear**.
 5. Digite a porta principal da Depuração por Wi-Fi e toque em **Conectar**.
 
+### 4. Android Reverse Engineering (integrado no OpenCode)
+
+Adiciona à própria IA do OpenCode a skill `android-reverse-engineering`, o agente `android-reverse-engineer` e scripts reais em `android-re-toolkit/` para analisar apps Android direto do chat:
+
+- **O que a IA consegue fazer:** inspecionar APKs (manifest, permissões, componentes exportados e flags de segurança), examinar bibliotecas nativas (`.so`/ELF), analisar cabeçalhos de firmware (`payload.bin`), consultar dispositivos/pacotes/processos via ADB, verificar quais ferramentas estão instaladas no Termux (diferenciando o que exige PC/Linux ou root) e gerar relatórios técnicos em Markdown.
+- **Como liberar:** toque em **Mais → Android Reverse Engineering**. Se o ADB ainda não estiver conectado, o OpenZaz abre o **ADB Pair** automaticamente; depois de parear e conectar, toque em **Ativar no OpenCode**.
+- **Como usar:** volte para o **Chat** normal do OpenCode e peça direto (ex.: *"Analise este APK"*, *"Verifique meus dispositivos conectados"*, *"Verifique quais ferramentas de RE tenho instaladas"* ou *"Gere um relatório técnico deste app"*).
+
 ### Flags do CLI
 
 ```bash
